@@ -37,6 +37,7 @@ import games.strategy.triplea.delegate.ExecutionStack;
 import games.strategy.triplea.delegate.IExecutable;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.TransportTracker;
+import games.strategy.triplea.delegate.battle.casualty.CasualtySelector;
 import games.strategy.triplea.delegate.battle.casualty.CasualtySortingUtil;
 import games.strategy.triplea.delegate.battle.steps.BattleStep;
 import games.strategy.triplea.delegate.battle.steps.BattleSteps;
@@ -83,6 +84,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.java.PredicateBuilder;
 import org.triplea.java.RemoveOnNextMajorRelease;
@@ -476,11 +478,24 @@ public class MustFightBattle extends DependentBattle
 
   @Override
   public void cancelBattle(final IDelegateBridge bridge) {
-    endBattle(bridge);
+    markOverAndRemove(bridge);
   }
 
   @Override
   public void endBattle(final WhoWon whoWon, final IDelegateBridge bridge) {
+    if (!firesBattleTriggers) {
+      finishBattle(whoWon, bridge);
+      return;
+    }
+    // The triggers run as a step of their own while the battle still exists: when a dice roll for
+    // a chance fails (a player disconnects), the saved game repeats that step and then finishes
+    // the battle.
+    clearWaitingToDieAndDamagedChangesInto(bridge, OFFENSE, DEFENSE);
+    stack.push(new FinishBattle(whoWon));
+    stack.push(new FireBattleTriggers(AbstractTriggerAttachment.AFTER, EACH_BATTLE));
+  }
+
+  private void finishBattle(final WhoWon whoWon, final IDelegateBridge bridge) {
     switch (whoWon) {
       case ATTACKER:
         attackerWins(bridge);
@@ -496,7 +511,7 @@ public class MustFightBattle extends DependentBattle
     }
   }
 
-  private void endBattle(final IDelegateBridge bridge) {
+  private void markOverAndRemove(final IDelegateBridge bridge) {
     clearWaitingToDieAndDamagedChangesInto(bridge, OFFENSE, DEFENSE);
     isOver = true;
     battleTracker.removeBattle(this, bridge.getData());
@@ -514,8 +529,39 @@ public class MustFightBattle extends DependentBattle
     if (!clearAlliedAirRetreated.isEmpty()) {
       bridge.addChange(clearAlliedAirRetreated);
     }
-    fireBattleTriggers(AbstractTriggerAttachment.AFTER, EACH_BATTLE, bridge);
-    firesBattleTriggers = false;
+  }
+
+  /** Finishes the battle after its 'after:eachBattle' triggers have fired. */
+  @RequiredArgsConstructor
+  private class FinishBattle implements IExecutable {
+    private static final long serialVersionUID = 4417862336513091874L;
+    private final WhoWon winner;
+
+    @Override
+    public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+      if (isOver) {
+        // one step ended the battle twice, for example when both sides retreated
+        return;
+      }
+      firesBattleTriggers = false;
+      finishBattle(winner, bridge);
+    }
+  }
+
+  /**
+   * One call of the battle triggers. It is a step of its own because a trigger with a chance rolls
+   * dice: when the roll fails, only this step runs again.
+   */
+  @RequiredArgsConstructor
+  private class FireBattleTriggers implements IExecutable {
+    private static final long serialVersionUID = -2090651873364207905L;
+    private final String beforeOrAfter;
+    private final String stepName;
+
+    @Override
+    public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+      fireBattleTriggers(beforeOrAfter, stepName, bridge);
+    }
   }
 
   private void fireBattleTriggers(
@@ -526,6 +572,7 @@ public class MustFightBattle extends DependentBattle
     final Predicate<TriggerAttachment> simulatedBattleMatch =
         headless
             ? TriggerAttachment.onlyChangesAttachmentsMatch()
+                // conditions never roll: a RulesAttachment rejects 'chance'
                 .and(t -> t.getChanceToHit() >= t.getChanceDiceSides())
             : t -> true;
     final Predicate<TriggerAttachment> triggerMatch =
@@ -539,6 +586,8 @@ public class MustFightBattle extends DependentBattle
     }
     TriggerAttachment.collectAndFireTriggers(
         players, triggerMatch, bridge, beforeOrAfter, stepName);
+    // The default casualty order is cached by unit types, not by the strengths a trigger changes.
+    CasualtySelector.clearOolCache();
     // Triggers start history events of their own; what the battle writes next belongs to the
     // battle again.
     bridge.getHistoryWriter().startEvent("Battle in " + battleSite, battleSite);
@@ -694,6 +743,10 @@ public class MustFightBattle extends DependentBattle
           false,
           getBattleType(),
           List.of());
+      if (stepStrings == null) {
+        // interrupted in a trigger before the first round
+        determineStepStrings();
+      }
       display.listBattleSteps(battleId, stepStrings);
       stack.execute(bridge);
       return;
@@ -716,41 +769,51 @@ public class MustFightBattle extends DependentBattle
                     new HashSet<>(List.of(attacker, defender)),
                     AbstractTriggerAttachment.hasBattleWhen)
                 .isEmpty();
-    fireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE, bridge);
-    fireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND, bridge);
-    // Step names are only for the battle window, and a simulated battle has none
-    if (!headless) {
-      determineStepStrings();
-    }
-    final IDisplay display = bridge.getDisplayChannelBroadcaster();
-    display.showBattle(
-        battleId,
-        battleSite,
-        getBattleTitle(),
-        removeNonCombatants(attackingUnits, defendingUnits, true, false),
-        removeNonCombatants(defendingUnits, attackingUnits, false, false),
-        killed,
-        attackingWaitingToDie,
-        defendingWaitingToDie,
-        TransportTracker.transportingInTerritory(
-            Stream.concat(attackingUnits.stream(), defendingUnits.stream())
-                .collect(Collectors.toList()),
-            battleSite),
-        attacker,
-        defender,
-        false,
-        getBattleType(),
-        List.of());
-    display.listBattleSteps(battleId, stepStrings);
-    if (!headless) {
-      // take the casualties with the least movement first
-      CasualtySortingUtil.sortPreBattle(attackingUnits);
-      CasualtySortingUtil.sortPreBattle(defendingUnits);
-      SoundUtils.playBattleType(attacker, attackingUnits, defendingUnits, bridge);
-    }
     // push on stack in opposite order of execution
-    pushFightLoopOnStack();
+    stack.push(new StartFirstRound());
+    stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND));
+    stack.push(new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE));
     stack.execute(bridge);
+  }
+
+  /** Shows the battle and starts the first round, after the triggers before it have fired. */
+  private class StartFirstRound implements IExecutable {
+    private static final long serialVersionUID = 7350924158826004416L;
+
+    @Override
+    public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+      // Step names are only for the battle window, and a simulated battle has none
+      if (!headless) {
+        determineStepStrings();
+      }
+      final IDisplay display = bridge.getDisplayChannelBroadcaster();
+      display.showBattle(
+          battleId,
+          battleSite,
+          getBattleTitle(),
+          removeNonCombatants(attackingUnits, defendingUnits, true, false),
+          removeNonCombatants(defendingUnits, attackingUnits, false, false),
+          killed,
+          attackingWaitingToDie,
+          defendingWaitingToDie,
+          TransportTracker.transportingInTerritory(
+              Stream.concat(attackingUnits.stream(), defendingUnits.stream())
+                  .collect(Collectors.toList()),
+              battleSite),
+          attacker,
+          defender,
+          false,
+          getBattleType(),
+          List.of());
+      display.listBattleSteps(battleId, stepStrings);
+      if (!headless) {
+        // take the casualties with the least movement first
+        CasualtySortingUtil.sortPreBattle(attackingUnits);
+        CasualtySortingUtil.sortPreBattle(defendingUnits);
+        SoundUtils.playBattleType(attacker, attackingUnits, defendingUnits, bridge);
+      }
+      pushFightLoopOnStack();
+    }
   }
 
   private String getBattleTitle() {
@@ -1348,6 +1411,10 @@ public class MustFightBattle extends DependentBattle
 
       @Override
       public void execute(final ExecutionStack stack, final IDelegateBridge bridge) {
+        if (!headless) {
+          determineStepStrings();
+        }
+        bridge.getDisplayChannelBroadcaster().listBattleSteps(battleId, stepStrings);
         pushFightLoopOnStack();
       }
     };
@@ -1388,12 +1455,6 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
                         .map(UnitType::getName)
                         .collect(Collectors.joining(",")));
           }
-          fireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND, bridge);
-          if (!headless) {
-            determineStepStrings();
-          }
-          final IDisplay display = bridge.getDisplayChannelBroadcaster();
-          display.listBattleSteps(battleId, stepStrings);
           // continue fighting the recursive steps
           // this should always be the base of the stack
           // when we execute the loop, it will populate the stack with the battle steps
@@ -1401,13 +1462,17 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
             throw new IllegalStateException("Stack not empty: " + MustFightBattle.this.stack);
           }
           MustFightBattle.this.stack.push(loop);
+          // The round's triggers run first, as a step of their own: a failed dice roll for a
+          // chance must not repeat the round count above.
+          MustFightBattle.this.stack.push(
+              new FireBattleTriggers(AbstractTriggerAttachment.BEFORE, EACH_BATTLE_ROUND));
         }
       }
     };
   }
 
   private void defenderWins(final IDelegateBridge bridge) {
-    endBattle(bridge);
+    markOverAndRemove(bridge);
     whoWon = WhoWon.DEFENDER;
     Runnable playCaptureSound = () -> {};
     if (Properties.getAbandonedTerritoriesMayBeTakenOverImmediately(gameData.getProperties())) {
@@ -1465,7 +1530,7 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
   }
 
   private void nobodyWins(final IDelegateBridge bridge) {
-    endBattle(bridge);
+    markOverAndRemove(bridge);
     whoWon = WhoWon.DRAW;
     bridge
         .getHistoryWriter()
@@ -1494,7 +1559,7 @@ Round 10,000 reached in a battle. Something must be wrong. Please report this to
   }
 
   private void attackerWins(final IDelegateBridge bridge) {
-    endBattle(bridge);
+    markOverAndRemove(bridge);
     whoWon = WhoWon.ATTACKER;
     if (headless) {
       return;
