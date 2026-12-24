@@ -428,6 +428,10 @@ final class MatchesTest {
       return GameDataTestUtil.infantry(gameData).create(player);
     }
 
+    private Unit fighter() {
+      return GameDataTestUtil.fighter(gameData).create(player);
+    }
+
     @BeforeEach
     void setUp() {
       gameData = TestMapGameData.REVISED.getGameData();
@@ -544,6 +548,18 @@ final class MatchesTest {
             .thenReturn(List.of(submarine(), transport()));
 
         assertThat(newMatch().test(territory)).isTrue();
+      }
+    }
+
+    @Nested
+    class OtherDefenders {
+      @Test
+      void doesNotMatchWhenSeaZoneContainsOnlyAirUnits() {
+        when(battleTracker.wasBattleFought(territory)).thenReturn(true);
+        when(battleTracker.getDefendingUnitsAtStartOfBattle(territory))
+            .thenReturn(List.of(fighter()));
+
+        assertThat(newMatch().test(territory)).isFalse();
       }
     }
 
