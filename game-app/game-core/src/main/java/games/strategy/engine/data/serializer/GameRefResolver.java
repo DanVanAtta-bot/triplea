@@ -18,6 +18,7 @@ import games.strategy.triplea.delegate.TechAdvance;
 import java.util.Optional;
 import java.util.UUID;
 import javax.annotation.Nullable;
+import lombok.Getter;
 
 /**
  * Resolves game entities to and from {@link SaveRef}s against a specific {@link GameData}. This is
@@ -33,9 +34,15 @@ import javax.annotation.Nullable;
 public final class GameRefResolver {
 
   private final GameData data;
+  @Getter private final JavaParts javaParts;
 
   public GameRefResolver(final GameData data) {
+    this(data, JavaParts.ACCEPTED);
+  }
+
+  public GameRefResolver(final GameData data, final JavaParts javaParts) {
     this.data = data;
+    this.javaParts = javaParts;
   }
 
   /** Writes a reference to {@code entity} as JSON. */

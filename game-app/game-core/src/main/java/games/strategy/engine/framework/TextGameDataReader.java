@@ -3,6 +3,7 @@ package games.strategy.engine.framework;
 import com.google.gson.JsonObject;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.serializer.GameRefResolver;
+import games.strategy.engine.data.serializer.JavaParts;
 import games.strategy.engine.data.serializer.SaverSupport;
 import games.strategy.engine.delegate.IDelegate;
 import java.io.BufferedReader;
@@ -30,7 +31,8 @@ final class TextGameDataReader {
    * Reads a text-format game from {@code source} (the decompressed stream, positioned at the
    * sentinel).
    */
-  static GameData load(final InputStream source) throws IOException, ClassNotFoundException {
+  static GameData load(final InputStream source, final JavaParts javaParts)
+      throws IOException, ClassNotFoundException {
     final BufferedReader reader =
         new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8));
 
@@ -53,8 +55,8 @@ final class TextGameDataReader {
           // header carries gameName/engineVersion; the gameData blob is authoritative for state.
         }
         case TextGameDataFormat.SECTION_GAME_DATA -> {
-          data = readGameData(record);
-          refs = new GameRefResolver(data);
+          data = readGameData(record, javaParts);
+          refs = new GameRefResolver(data, javaParts);
         }
         case TextGameDataFormat.SECTION_DELEGATE -> {
           if (data == null) {
@@ -76,8 +78,9 @@ final class TextGameDataReader {
     return data;
   }
 
-  private static GameData readGameData(final JsonObject record)
+  private static GameData readGameData(final JsonObject record, final JavaParts javaParts)
       throws IOException, ClassNotFoundException {
+    javaParts.requireAccepted();
     final byte[] bytes = Base64.getDecoder().decode(record.get("bytes").getAsString());
     try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes))) {
       in.readObject(); // version, unused

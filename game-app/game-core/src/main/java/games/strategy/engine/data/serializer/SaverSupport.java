@@ -65,7 +65,10 @@ public final class SaverSupport {
     return json;
   }
 
-  /** Inverse of {@link #writeNested}. */
+  /**
+   * Inverse of {@link #writeNested}. Fails on a {@code java} record when {@code refs} says that
+   * those are refused.
+   */
   public static @Nullable Serializable readNested(
       final JsonObject json, final GameRefResolver refs) {
     final String encoding = json.get(ENCODING).getAsString();
@@ -168,6 +171,7 @@ public final class SaverSupport {
   }
 
   static Object fromBlob(final String base64, final GameRefResolver refs) {
+    refs.getJavaParts().requireAccepted();
     final byte[] bytes = Base64.getDecoder().decode(base64);
     try (ObjectInputStream in = new RefObjectInputStream(new ByteArrayInputStream(bytes), refs)) {
       return in.readObject();

@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.serializer.JavaParts;
 import games.strategy.engine.delegate.IDelegate;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.BufferedInputStream;
@@ -73,7 +74,7 @@ public final class GameDataManager {
       final int read = input.readNBytes(prefix, 0, prefix.length);
       input.reset();
       if (read == prefix.length && TextGameDataFormat.startsWithSentinel(prefix)) {
-        return Optional.of(TextGameDataReader.load(input));
+        return Optional.of(TextGameDataReader.load(input, JavaParts.ACCEPTED));
       }
       return loadGameUncompressed(input);
     } catch (final EOFException e) {

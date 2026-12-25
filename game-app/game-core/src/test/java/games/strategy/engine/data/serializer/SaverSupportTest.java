@@ -59,4 +59,26 @@ class SaverSupportTest {
         .hasMessage(
             "Save contains an unknown type: games.strategy.triplea.delegate.BaseDelegateState");
   }
+
+  @Test
+  void javaEncodedStateIsRefusedWhenTheReaderRefusesJavaParts() {
+    final GameData data = TestMapGameData.REVISED.getGameData();
+    final GameRefResolver refs = new GameRefResolver(data, JavaParts.REFUSED);
+    // no saver exists for a list
+    final JsonObject json = SaverSupport.writeNested(new ArrayList<>(List.of("a")), refs);
+
+    assertThatThrownBy(() -> SaverSupport.readNested(json, refs))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("Save has Java-encoded parts, which are refused here");
+  }
+
+  @Test
+  void textStateIsReadWhenTheReaderRefusesJavaParts() {
+    final GameData data = TestMapGameData.REVISED.getGameData();
+    final GameRefResolver refs = new GameRefResolver(data, JavaParts.REFUSED);
+    final JsonObject json = SaverSupport.writeNested(data.getDelegate("tech").saveState(), refs);
+
+    assertThat(json.get("encoding").getAsString()).isEqualTo("text");
+    assertThat(SaverSupport.readNested(json, refs)).isNotNull();
+  }
 }
