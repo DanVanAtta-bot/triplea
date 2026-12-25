@@ -85,7 +85,8 @@ public abstract class AbstractPlaceDelegate extends BaseTripleADelegate
       bridge
           .getHistoryWriter()
           .startEvent(
-              MyFormatter.unitsToTextNoOwner(units) + " were produced but were not placed", units);
+              MyFormatter.unitsToTextNoOwner(units) + " were produced but were not placed",
+              List.copyOf(units));
       final Change change = ChangeFactory.removeUnits(player, units);
       bridge.addChange(change);
     }
