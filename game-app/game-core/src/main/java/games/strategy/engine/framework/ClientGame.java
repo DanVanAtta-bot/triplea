@@ -4,6 +4,7 @@ import games.strategy.engine.data.Change;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GameDataEvent;
 import games.strategy.engine.data.GamePlayer;
+import games.strategy.engine.data.GameStep;
 import games.strategy.engine.history.EventChild;
 import games.strategy.engine.message.RemoteName;
 import games.strategy.engine.player.Player;
@@ -18,6 +19,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
@@ -32,12 +34,13 @@ public class ClientGame extends AbstractGame {
       final Map<String, INode> remotePlayerMapping,
       final Messengers messengers) {
     super(data, gamePlayers, remotePlayerMapping, messengers);
+    markGameAsStarted();
     gameModifiedChannel =
         new IGameModifiedChannel() {
           @Override
           public void gameDataChanged(final Change change) {
             gameData.performChange(change);
-            gameData.getHistory().getHistoryWriter().addChange(change);
+            historyWriter.addChange(change);
           }
 
           @Override
@@ -50,19 +53,16 @@ public class ClientGame extends AbstractGame {
 
           @Override
           public void startHistoryEvent(final String event) {
-            gameData.getHistory().getHistoryWriter().startEvent(event);
+            historyWriter.startEvent(event);
           }
 
           @Override
           public void addChildToEvent(final String text, final Object renderingData) {
-            gameData
-                .getHistory()
-                .getHistoryWriter()
-                .addChildToEvent(new EventChild(text, renderingData));
+            historyWriter.addChildToEvent(new EventChild(text, renderingData));
           }
 
           private void setRenderingData(final Object renderingData) {
-            gameData.getHistory().getHistoryWriter().setRenderingData(renderingData);
+            historyWriter.setRenderingData(renderingData);
           }
 
           @Override
@@ -73,51 +73,11 @@ public class ClientGame extends AbstractGame {
               final int round,
               final String displayName,
               final boolean loadedFromSavedGame) {
-            // we want to skip the first iteration, since that simply advances us to step 0
-            if (firstRun) {
-              firstRun = false;
-            } else {
-              try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
-                gameData.getSequence().next();
-                final int ourOriginalCurrentRound = gameData.getSequence().getRound();
-                int currentRound = ourOriginalCurrentRound;
-                if (gameData.getSequence().testWeAreOnLastStep()) {
-                  gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
-                }
-                while (!gameData.getSequence().getStep().getName().equals(stepName)
-                    || !gameData.getSequence().getStep().getPlayerId().equals(player)
-                    || !gameData
-                        .getSequence()
-                        .getStep()
-                        .getDelegate()
-                        .getName()
-                        .equals(delegateName)) {
-                  gameData.getSequence().next();
-                  if (gameData.getSequence().testWeAreOnLastStep()) {
-                    gameData.getHistory().getHistoryWriter().startNextRound(++currentRound);
-                  }
-                }
-                // TODO: this is causing problems if the very last step is a client step. we end up
-                // creating a new round
-                // before the host's rounds has started.
-                // right now, fixing it with a hack. but in reality we probably need to have a
-                // better way of determining
-                // when a new round has started (like with a roundChanged listener).
-                if ((currentRound - 1 > round && ourOriginalCurrentRound >= round)
-                    || (currentRound > round && ourOriginalCurrentRound < round)) {
-                  throw new IllegalStateException(
-                      "Cannot create more rounds that host currently has. Host Round:"
-                          + round
-                          + " and new Client Round:"
-                          + currentRound);
-                }
-              }
+            try (GameData.Unlocker ignored = gameData.acquireWriteLock()) {
+              goToStep(stepName, delegateName, player, round);
             }
             if (!loadedFromSavedGame) {
-              gameData
-                  .getHistory()
-                  .getHistoryWriter()
-                  .startNextStep(stepName, delegateName, player, displayName);
+              historyWriter.startNextStep(stepName, delegateName, player, displayName);
             }
             CasualtySelector.clearOolCache();
             gameData.fireGameDataEvent(GameDataEvent.GAME_STEP_CHANGED);
@@ -175,6 +135,31 @@ public class ClientGame extends AbstractGame {
       final IRemoteRandom remoteRandom = new RemoteRandom(this);
       messengers.registerRemote(remoteRandom, ServerGame.getRemoteRandomName(player));
     }
+  }
+
+  private void goToStep(
+      final String stepName, final String delegateName, final GamePlayer player, final int round) {
+    // The copy of the game that a client starts with can be at this step already
+    final boolean isThere = firstRun && isCurrentStep(stepName, delegateName, player);
+    firstRun = false;
+    if (isThere) {
+      return;
+    }
+    do {
+      goToNextStep();
+      if (gameData.getSequence().getRound() > round) {
+        throw new IllegalStateException(
+            "The host is in round " + round + ", which has no step " + stepName + " left");
+      }
+    } while (!isCurrentStep(stepName, delegateName, player));
+  }
+
+  private boolean isCurrentStep(
+      final String stepName, final String delegateName, final @Nullable GamePlayer player) {
+    final GameStep step = gameData.getSequence().getStep();
+    return step.getName().equals(stepName)
+        && step.getDelegateName().equals(delegateName)
+        && Objects.equals(step.getPlayerId(), player);
   }
 
   public static RemoteName getRemoteStepAdvancerName(final INode node) {
