@@ -60,6 +60,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
 
   private final Map<UserName, String> cachedMacAddresses = new ConcurrentHashMap<>();
   private final Set<String> miniBannedIpAddresses = new ConcurrentSkipListSet<>();
+  private final Set<String> lobbyBannedIpAddresses = new ConcurrentSkipListSet<>();
 
   @Setter @Nullable private GameToLobbyConnection gameToLobbyConnection;
 
@@ -171,8 +172,29 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
       return false;
     }
 
-    return miniBannedIpAddresses.contains(ip)
-        || (gameToLobbyConnection != null && gameToLobbyConnection.isPlayerBanned(ip));
+    return miniBannedIpAddresses.contains(ip) || lobbyBannedIpAddresses.contains(ip);
+  }
+
+  /**
+   * Asks the lobby whether the player is banned and keeps the answer for {@link #isPlayerBanned}.
+   * The lobby can take many seconds to answer, so this runs on the thread that accepts connections:
+   * the thread that checks logins also reads all game messages.
+   *
+   * @return whether the lobby could be asked.
+   */
+  private boolean updateLobbyBan(final SocketChannel channel) {
+    try {
+      final String ip = channel.socket().getInetAddress().getHostAddress();
+      if (gameToLobbyConnection != null && gameToLobbyConnection.isPlayerBanned(ip)) {
+        lobbyBannedIpAddresses.add(ip);
+      } else {
+        lobbyBannedIpAddresses.remove(ip);
+      }
+      return true;
+    } catch (final RuntimeException e) {
+      log.error("Could not ask the lobby whether a player is banned", e);
+      return false;
+    }
   }
 
   @Override
@@ -299,8 +321,7 @@ public class ServerMessenger implements IServerMessenger, NioSocketListener {
               }
               continue;
             }
-            // we are not accepting connections
-            if (!acceptNewConnection) {
+            if (!acceptNewConnection || !updateLobbyBan(socketChannel)) {
               try {
                 socketChannel.close();
               } catch (final IOException e) {
