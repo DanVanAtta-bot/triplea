@@ -112,9 +112,9 @@ class PbemMessagePosterTest {
                 + " and to ann@example.com success = false");
   }
 
-  /** The setup screen stores an empty subject when the player turns sending emails off. */
+  /** With emails turned off, the subject may be left empty, and is then stored as "". */
   @Test
-  void emailGameWithSendingTurnedOffHasPostedNothing() {
+  void emailGameWithoutSubjectHasPostedNothing() {
     gameData.getProperties().set(IEmailSender.SUBJECT, "");
 
     assertThat(post()).isFalse();
