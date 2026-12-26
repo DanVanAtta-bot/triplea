@@ -97,6 +97,11 @@ public class Messengers implements IMessenger, IRemoteMessenger, IChannelMesseng
   }
 
   @Override
+  public void registerSingleThreadedRemote(final Object implementor, final RemoteName name) {
+    remoteMessenger.registerSingleThreadedRemote(implementor, name);
+  }
+
+  @Override
   public void unregisterRemote(final String name) {
     remoteMessenger.unregisterRemote(name);
   }

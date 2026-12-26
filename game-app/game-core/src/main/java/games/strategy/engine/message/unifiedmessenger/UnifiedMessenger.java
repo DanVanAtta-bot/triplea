@@ -3,6 +3,7 @@ package games.strategy.engine.message.unifiedmessenger;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.base.Preconditions;
+import com.google.common.util.concurrent.MoreExecutors;
 import games.strategy.engine.message.HubInvocationResults;
 import games.strategy.engine.message.HubInvoke;
 import games.strategy.engine.message.RemoteMethodCall;
@@ -179,7 +180,17 @@ public class UnifiedMessenger {
       isNew = !localEndPoints.containsKey(name);
       localEndPoints
           .computeIfAbsent(
-              name, k -> new EndPoint(name, endPointDescriptor.getClazz(), singleThreaded))
+              name,
+              k ->
+                  new EndPoint(
+                      name,
+                      endPointDescriptor.getClazz(),
+                      singleThreaded,
+                      // Calls that wait for an earlier one must not keep the threads from other end
+                      // points
+                      singleThreaded
+                          ? MoreExecutors.newSequentialExecutor(threadPool)
+                          : threadPool))
           .addImplementor(implementor);
     }
     // Last, because the hub can answer at once with calls it has held for the implementor
@@ -333,7 +344,7 @@ public class UnifiedMessenger {
                 send(new HubInvocationResults(result, invoke.methodCallId), from);
               }
             },
-            threadPool)
+            local.getExecutor())
         .exceptionally(
             throwable -> {
               log.error("Exception during execution of client request", throwable);
