@@ -68,7 +68,7 @@ public class PbemMessagePoster implements Serializable {
    *
    * @param historyWriter the history writer (which has no effect since save game has already be
    *     generated)
-   * @return true if all posts were successful
+   * @return true if the summary was posted and no post failed
    */
   public boolean post(final IDelegateHistoryWriter historyWriter, final String title) {
     final Optional<NodeBbForumPoster> forumPoster = newForumPoster();
@@ -136,13 +136,15 @@ public class PbemMessagePoster implements Serializable {
                   }
                 })
             .orElse(false);
+    // The future stays null if posting threw an exception.
+    final boolean forumPosted = forumSuccess != null && !forumSuccess.isCompletedExceptionally();
     if (historyWriter != null) {
       final StringBuilder sb = new StringBuilder("Post Turn Summary");
-      if (forumSuccess != null) {
+      if (forumPoster.isPresent()) {
         sb.append(" to ")
             .append(gameProperties.get(IForumPoster.NAME))
             .append(" success = ")
-            .append(forumSuccess.isDone() && !forumSuccess.isCancelled());
+            .append(forumPosted);
       }
       if (emailSender.isPresent()) {
         sb.append(forumPoster.isPresent() ? " and to " : " to ");
@@ -152,7 +154,9 @@ public class PbemMessagePoster implements Serializable {
       }
       historyWriter.startEvent(sb.toString());
     }
-    return (forumSuccess == null || !forumSuccess.isCancelled()) && emailSuccess;
+    final boolean forumFailed = forumPoster.isPresent() && !forumPosted;
+    final boolean emailFailed = emailSender.isPresent() && !emailSuccess;
+    return (forumPosted || emailSuccess) && !forumFailed && !emailFailed;
   }
 
   private Optional<NodeBbForumPoster> newForumPoster() {
