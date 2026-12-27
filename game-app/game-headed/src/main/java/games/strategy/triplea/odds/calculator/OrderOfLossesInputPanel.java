@@ -25,6 +25,7 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import org.triplea.java.ColorUtils;
 import org.triplea.swing.DocumentListenerBuilder;
 
 /**
@@ -80,7 +81,9 @@ class OrderOfLossesInputPanel extends JPanel {
 
   private void turnToRedIfNotValidOrderOfLoss(final JTextField textField) {
     textField.setForeground(
-        OrderOfLoss.isValidOrderOfLoss(textField.getText(), data) ? null : Color.red);
+        OrderOfLoss.isValidOrderOfLoss(textField.getText(), data)
+            ? null
+            : ColorUtils.getReadableTextColor(Color.RED, textField.getBackground()));
   }
 
   private void layoutComponents() {

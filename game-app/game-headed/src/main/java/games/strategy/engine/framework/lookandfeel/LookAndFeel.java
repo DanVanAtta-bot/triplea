@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import javax.annotation.Nonnull;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -31,10 +30,6 @@ import org.triplea.util.Services;
 @Slf4j
 public final class LookAndFeel {
   private LookAndFeel() {}
-
-  private static final @NonNls String DARKER_RED = "#8B0000";
-  // above this relative luminance black text has the higher WCAG contrast ratio than white
-  private static final double BLACK_TEXT_MIN_LUMINANCE = Math.sqrt(1.05 * 0.05) - 0.05;
 
   /**
    * Initializes the Swing Look-And-Feel subsystem.
@@ -94,40 +89,6 @@ public final class LookAndFeel {
         : getSubstanceLookAndFeelManager()
             .map(SubstanceLookAndFeelManager::getDefaultLookAndFeelClassName)
             .orElseGet(UIManager::getSystemLookAndFeelClassName);
-  }
-
-  public static @Nonnull @NonNls String getLookAndFeelColorRed() {
-    // On a dark theme, use red. Use a darker red with a light theme.
-    return LookAndFeel.isCurrentLookAndFeelDark() ? "red" : DARKER_RED;
-  }
-
-  public static boolean isCurrentLookAndFeelDark() {
-    final Color background = UIManager.getColor("Panel.background");
-    return background != null && isColorDark(background);
-  }
-
-  public static boolean isColorDark(final Color color) {
-    // From the Wikipedia definition: https://en.wikipedia.org/wiki/Luma_%28video%29
-    final double luma =
-        (0.299 * color.getRed() + 0.587 * color.getGreen() + 0.114 * color.getBlue()) / 255;
-    return luma < 0.5;
-  }
-
-  /** Black or white, whichever has the higher WCAG contrast ratio on the background. */
-  public static Color getContrastingTextColor(final Color background) {
-    return relativeLuminance(background) > BLACK_TEXT_MIN_LUMINANCE ? Color.BLACK : Color.WHITE;
-  }
-
-  // https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
-  private static double relativeLuminance(final Color color) {
-    return 0.2126 * linear(color.getRed())
-        + 0.7152 * linear(color.getGreen())
-        + 0.0722 * linear(color.getBlue());
-  }
-
-  private static double linear(final int channel) {
-    final double value = channel / 255.0;
-    return value <= 0.040_45 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
   }
 
   @VisibleForTesting

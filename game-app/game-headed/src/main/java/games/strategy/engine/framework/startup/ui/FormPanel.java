@@ -16,6 +16,7 @@ import javax.swing.JPanel;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import org.triplea.java.ColorUtils;
 import org.triplea.swing.jpanel.GridBagConstraintsAnchor;
 import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
 
@@ -117,7 +118,7 @@ public abstract class FormPanel extends JPanel {
 
   /** Shows what is wrong, and lets the player try again. */
   public void showError(final String text) {
-    showText(text, Color.RED, true);
+    showText(text, ColorUtils.getReadableTextColor(Color.RED, getBackground()), true);
   }
 
   public void showInfo(final String text) {

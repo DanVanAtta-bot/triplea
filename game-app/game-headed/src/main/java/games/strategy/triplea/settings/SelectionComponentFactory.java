@@ -47,6 +47,7 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 import javax.swing.colorchooser.ColorChooserComponentFactory;
+import org.triplea.java.ColorUtils;
 import org.triplea.java.ThreadRunner;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JComboBoxBuilder;
@@ -627,7 +628,7 @@ final class SelectionComponentFactory {
     return String.format(
         "<html><span style='background-color:%s;color:%s'>&nbsp;%s&nbsp;</span></html>",
         LookAndFeel.convertColorToHex(color),
-        LookAndFeel.convertColorToHex(LookAndFeel.getContrastingTextColor(color)),
+        LookAndFeel.convertColorToHex(ColorUtils.getContrastingTextColor(color)),
         title);
   }
 

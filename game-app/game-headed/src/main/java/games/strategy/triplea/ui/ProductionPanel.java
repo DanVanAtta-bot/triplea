@@ -48,6 +48,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.EtchedBorder;
 import org.jetbrains.annotations.NonNls;
+import org.triplea.java.ColorUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
@@ -444,9 +445,9 @@ class ProductionPanel extends JPanel {
               .append(uiContext.getTooltipProperties().getTooltip(type, player));
           name.setText(type.getName());
           if (attach.getConsumesUnits().totalValues() == 1) {
-            name.setForeground(Color.CYAN);
+            name.setForeground(ColorUtils.getReadableTextColor(Color.CYAN, name.getBackground()));
           } else if (attach.getConsumesUnits().totalValues() > 1) {
-            name.setForeground(Color.BLUE);
+            name.setForeground(ColorUtils.getReadableTextColor(Color.BLUE, name.getBackground()));
           } else {
             name.setForeground(defaultForegroundLabelColor);
           }
@@ -456,7 +457,7 @@ class ProductionPanel extends JPanel {
           info.setText(I18n.text("actions.ProductionPanel.resource"));
           tooltip.append(I18n.text("actions.ProductionPanel.resourceTooltip", resource.getName()));
           name.setText(resource.getName());
-          name.setForeground(Color.GREEN);
+          name.setForeground(ColorUtils.getReadableTextColor(Color.GREEN, name.getBackground()));
         }
       }
 

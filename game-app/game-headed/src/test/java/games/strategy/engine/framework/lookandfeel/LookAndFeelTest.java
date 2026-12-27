@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.triplea.java.ColorUtils;
 
 final class LookAndFeelTest extends AbstractClientSettingTestCase {
   // WCAG 2 level AA minimum for normal text
@@ -49,14 +50,6 @@ final class LookAndFeelTest extends AbstractClientSettingTestCase {
     ClientSetting.uiScalePercent.setValue(scalePercent);
     SwingUtilities.invokeAndWait(() -> LookAndFeel.setupLookAndFeel(FlatLightLaf.class.getName()));
     return UIManager.getFont("Label.font").getSize();
-  }
-
-  @Test
-  void testIsColorDark() {
-    assertThat(LookAndFeel.isColorDark(Color.BLACK)).isTrue();
-    assertThat(LookAndFeel.isColorDark(Color.DARK_GRAY)).isTrue();
-    assertThat(LookAndFeel.isColorDark(Color.WHITE)).isFalse();
-    assertThat(LookAndFeel.isColorDark(Color.YELLOW)).isFalse();
   }
 
   @ParameterizedTest
@@ -129,7 +122,7 @@ final class LookAndFeelTest extends AbstractClientSettingTestCase {
         List.of(scheme.getWar(), scheme.getAllied(), scheme.getNeutral());
 
     for (final Color background : backgrounds) {
-      final Color text = LookAndFeel.getContrastingTextColor(background);
+      final Color text = ColorUtils.getContrastingTextColor(background);
 
       assertThat(contrastRatio(background, text))
           .as("text %s on background %s", text, background)
@@ -143,7 +136,7 @@ final class LookAndFeelTest extends AbstractClientSettingTestCase {
   @DisplayName("Text on a custom color is the more readable of black and white")
   void contrastingTextIsTheMoreReadableOfBlackAndWhite(final int rgb) {
     final Color background = new Color(rgb);
-    final Color text = LookAndFeel.getContrastingTextColor(background);
+    final Color text = ColorUtils.getContrastingTextColor(background);
     final Color otherText = text.equals(Color.BLACK) ? Color.WHITE : Color.BLACK;
 
     assertThat(contrastRatio(background, text))

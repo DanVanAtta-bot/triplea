@@ -44,6 +44,7 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.intellij.lang.annotations.MagicConstant;
 import org.triplea.awt.OpenFileUtility;
+import org.triplea.java.ColorUtils;
 import org.triplea.swing.jpanel.JPanelBuilder;
 
 /**
@@ -61,7 +62,11 @@ public final class SwingComponents {
    */
   public static void highlightLabelIfNotValid(final boolean valid, final JLabel label) {
     SwingUtilities.invokeLater(
-        () -> label.setForeground(valid ? SwingComponents.getDefaultLabelColor() : Color.RED));
+        () ->
+            label.setForeground(
+                valid
+                    ? SwingComponents.getDefaultLabelColor()
+                    : ColorUtils.getReadableTextColor(Color.RED, label.getBackground())));
   }
 
   /**

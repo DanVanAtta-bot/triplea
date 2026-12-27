@@ -24,6 +24,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSeparator;
+import org.triplea.java.ColorUtils;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.util.Triple;
 
@@ -165,7 +166,7 @@ public class PoliticalStateOverview extends JPanel {
       final Color cellColor) {
     if (!editable) {
       final JLabel label = new JLabel(relType.getName());
-      label.setForeground(LookAndFeel.getContrastingTextColor(cellColor));
+      label.setForeground(ColorUtils.getContrastingTextColor(cellColor));
       return label;
     }
 

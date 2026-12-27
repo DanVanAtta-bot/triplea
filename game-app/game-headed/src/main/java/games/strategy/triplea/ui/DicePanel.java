@@ -5,6 +5,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.triplea.delegate.DiceRoll;
 import games.strategy.triplea.delegate.Die;
+import java.awt.Color;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.util.List;
@@ -15,6 +16,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSeparator;
 import javax.swing.SwingConstants;
+import org.triplea.java.ColorUtils;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.WrapLayout;
 
@@ -79,8 +81,9 @@ public class DicePanel extends JPanel {
                 : I18n.text("actions.DicePanel.rolled.many", dice.size(), value, hitsString)));
   }
 
-  private static String colorizeHitString(final Object hitsString) {
-    return "<font color='" + LookAndFeel.getLookAndFeelColorRed() + "'>" + hitsString + "</font>";
+  private String colorizeHitString(final Object hitsString) {
+    final Color red = ColorUtils.getReadableTextColor(Color.RED, getBackground());
+    return "<font color='" + LookAndFeel.convertColorToHex(red) + "'>" + hitsString + "</font>";
   }
 
   private void add(final JComponent component) {

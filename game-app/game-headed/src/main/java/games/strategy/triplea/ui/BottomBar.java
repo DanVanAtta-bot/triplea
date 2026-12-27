@@ -1,7 +1,6 @@
 package games.strategy.triplea.ui;
 
 import static games.strategy.engine.framework.lookandfeel.LookAndFeel.convertColorToHex;
-import static games.strategy.engine.framework.lookandfeel.LookAndFeel.getContrastingTextColor;
 import static games.strategy.engine.framework.lookandfeel.LookAndFeel.getRelationshipTypeAttachmentColor;
 
 import games.strategy.engine.data.GameData;
@@ -37,6 +36,7 @@ import javax.swing.border.Border;
 import javax.swing.border.EtchedBorder;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.java.ColorUtils;
 import org.triplea.java.ObjectUtils;
 import org.triplea.java.collections.IntegerMap;
 import org.triplea.java.concurrency.AsyncRunner;
@@ -281,7 +281,7 @@ public class BottomBar extends JPanel implements TerritoryListener, ZoomMapListe
         "<html>%s (<span style='background-color:%s;color:%s'>&nbsp;%s&nbsp;</span>)</html>",
         territoryName,
         convertColorToHex(color),
-        convertColorToHex(getContrastingTextColor(color)),
+        convertColorToHex(ColorUtils.getContrastingTextColor(color)),
         strArchType);
   }
 

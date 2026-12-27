@@ -156,6 +156,7 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.tree.DefaultMutableTreeNode;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.java.ColorUtils;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.collections.CollectionUtils;
@@ -1471,7 +1472,8 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                             0));
                     if (!entry.getKey().getResources().has(entry.getValue().getResourcesCopy())) {
                       hasEnoughFuel = false;
-                      label.setForeground(Color.RED);
+                      label.setForeground(
+                          ColorUtils.getReadableTextColor(Color.RED, label.getBackground()));
                     }
                   }
                   scrambleButton.setEnabled(hasEnoughFuel);

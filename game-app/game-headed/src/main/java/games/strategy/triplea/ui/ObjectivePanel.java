@@ -42,12 +42,14 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.border.Border;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import javax.swing.table.TableColumnModel;
 import lombok.extern.slf4j.Slf4j;
+import org.triplea.java.ColorUtils;
 import org.triplea.swing.SwingAction;
 import org.triplea.util.FileNameUtils;
 
@@ -407,11 +409,11 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
       if (value == null) {
         renderer.setBorder(BorderFactory.createEmptyBorder());
       } else if (value.toString().contains("T")) {
-        renderer.setBorder(BorderFactory.createMatteBorder(2, 2, 2, 2, Color.green));
+        renderer.setBorder(newStatusBorder(Color.green, table));
       } else if (value.toString().contains("U")) {
-        renderer.setBorder(BorderFactory.createMatteBorder(2, 2, 2, 2, Color.blue));
+        renderer.setBorder(newStatusBorder(Color.blue, table));
       } else if (value.toString().contains("u")) {
-        renderer.setBorder(BorderFactory.createMatteBorder(2, 2, 2, 2, Color.cyan));
+        renderer.setBorder(newStatusBorder(Color.cyan, table));
       } else {
         renderer.setBorder(BorderFactory.createEmptyBorder());
       }
@@ -419,6 +421,11 @@ class ObjectivePanel extends JPanel implements GameDataChangeListener {
         renderer.setText(getStatusText(value.toString()));
       }
       return renderer;
+    }
+
+    private static Border newStatusBorder(final Color color, final JTable table) {
+      return BorderFactory.createMatteBorder(
+          2, 2, 2, 2, ColorUtils.getReadableTextColor(color, table.getBackground()));
     }
 
     /** Translates a status of {@link ObjectiveTableModel#getConditionComment}, like "T" or "2F". */
