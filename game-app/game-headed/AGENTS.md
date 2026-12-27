@@ -56,7 +56,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.triplea.ui.display`** — `TripleADisplay` (implements `IDisplay`, routes engine display events to `TripleAFrame` methods)
 - **`games.strategy.triplea.ui.export`** — `ScreenshotExporter` (renders map to PNG with optional title overlay)
 - **`games.strategy.triplea.ui.panel.move`** — `MovePanel` (movement phase UI), `DoneMoveAction`
-- **`tools.map.making.ui`**, **`tools.util`** — Map-making tools (`MapCreator`, launched from `MetaSetupPanel`) and their file/property helpers
+- **`tools.map.making.ui`**, **`tools.util`** — Map-making tools (`MapCreator`, launched from `MainMenu`) and their file/property helpers
 
 ## Running
 
@@ -310,7 +310,8 @@ Each tab follows a consistent MVC pattern: `*Tab` (view), `*TabModel` (data), `*
 ## Game Setup UI
 
 Setup panels in `games.strategy.engine.framework.startup.ui/`:
-- **`MetaSetupPanel`** — Top-level setup panel (choose play mode)
+- **`MainMenu`** — The main menu at the left of every launch screen; hidden while hosting or joining a network game
+- **`MetaSetupPanel`** — The empty welcome screen beside it
 - **`LocalSetupPanel`** — Single-player game setup
 - **`ServerSetupPanel`** — Host a network game
 - **`ClientSetupPanel`** — Join a network game

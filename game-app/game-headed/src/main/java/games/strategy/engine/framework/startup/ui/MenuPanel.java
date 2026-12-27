@@ -1,19 +1,15 @@
 package games.strategy.engine.framework.startup.ui;
 
 import games.strategy.engine.framework.startup.launcher.ILauncher;
-import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.Image;
 import java.awt.Insets;
 import java.util.List;
 import java.util.Optional;
 import javax.swing.Action;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import org.triplea.swing.jpanel.GridBagConstraintsAnchor;
 import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
@@ -28,47 +24,38 @@ public abstract class MenuPanel extends SetupPanel {
 
   private static final int PRIMARY_FONT_INCREASE = 10;
   private static final int SECONDARY_FONT_INCREASE = 4;
-  private static final int LEFT_MARGIN = 64;
 
-  /** The logo asset is small; the menus show it larger, at the cost of some softness. */
-  private static final float LOGO_SCALE = 1.5f;
-
-  /**
-   * Lays out the logo, then {@code primary} entries as large text, then a gap and the smaller
-   * {@code secondary} entries.
-   */
   protected MenuPanel(final List<JButton> primary, final List<JButton> secondary) {
     setLayout(new BorderLayout());
-    final JPanel buttonColumn = new JPanel(new GridBagLayout());
+    setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+    add(newEntryColumn(primary, secondary), BorderLayout.WEST);
+  }
+
+  /**
+   * Lays out {@code primary} entries as large text, then a gap and the smaller {@code secondary}
+   * entries, from the top down.
+   */
+  static JPanel newEntryColumn(final List<JButton> primary, final List<JButton> secondary) {
+    final JPanel entries = new JPanel(new GridBagLayout());
     int row = 0;
-    buttonColumn.setBorder(BorderFactory.createEmptyBorder(0, LEFT_MARGIN, 0, 0));
-    final JLabel logo = new JLabel(new ImageIcon(loadLogo()));
-    // lines the logo up with the entries' text, which leaves room for the highlight bar
-    logo.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.INDENT, 0, 0));
-    buttonColumn.add(logo, leftAligned(row++, 20));
     for (final JButton button : primary) {
       LaunchScreenStyle.styleAsMenuItem(button, PRIMARY_FONT_INCREASE);
-      buttonColumn.add(button, leftAligned(row++, 0));
+      entries.add(button, leftAligned(row++, 0));
     }
     for (int i = 0; i < secondary.size(); i++) {
       final JButton button = secondary.get(i);
       LaunchScreenStyle.styleAsMenuItem(button, SECONDARY_FONT_INCREASE);
-      buttonColumn.add(button, leftAligned(row++, i == 0 ? 24 : 0));
+      entries.add(button, leftAligned(row++, i == 0 ? 24 : 0));
     }
-    add(buttonColumn, BorderLayout.WEST);
-  }
-
-  private static Image loadLogo() {
-    final Image logo = EngineImageLoader.loadImage("launch_screens", "triplea-logo.png");
-    return logo.getScaledInstance(
-        Math.round(logo.getWidth(null) * LOGO_SCALE),
-        Math.round(logo.getHeight(null) * LOGO_SCALE),
-        Image.SCALE_SMOOTH);
+    final JPanel column = new JPanel(new BorderLayout());
+    column.add(entries, BorderLayout.NORTH);
+    return column;
   }
 
   private static GridBagConstraints leftAligned(final int row, final int spaceAbove) {
     return new GridBagConstraintsBuilder(0, row)
         .anchor(GridBagConstraintsAnchor.WEST)
+        .weightX(1)
         .fill(GridBagConstraintsFill.HORIZONTAL)
         .insets(new Insets(spaceAbove, 0, 0, 0))
         .build();

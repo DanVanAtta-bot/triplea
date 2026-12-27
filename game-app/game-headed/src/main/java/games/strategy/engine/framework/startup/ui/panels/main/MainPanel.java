@@ -6,6 +6,7 @@ import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
+import games.strategy.engine.framework.startup.ui.MainMenu;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameOptionsPanel;
@@ -88,6 +89,8 @@ public class MainPanel extends JPanel {
   private final JPanel mainPanel;
   private final JSplitPane chatSplit;
   private final JPanel chatPanelHolder = new JPanelBuilder().height(62).borderLayout().build();
+  private final MainMenu mainMenu;
+  private final JPanel buttonsPanel;
   private SetupPanel gameSetupPanel;
   @Getter private final GameSelectorPanel gameSelectorPanel;
 
@@ -96,11 +99,12 @@ public class MainPanel extends JPanel {
    * subsequent screens.
    */
   MainPanel(
-      final Runnable quitAction,
+      final MainMenu mainMenu,
       final GameSelectorPanel gameSelectorPanel,
       final Consumer<MainPanel> launchAction,
       @Nullable final ChatModel chatModel,
       final Supplier<Optional<Runnable>> backAction) {
+    this.mainMenu = mainMenu;
     this.gameSelectorPanel = gameSelectorPanel;
     this.backAction = backAction;
     playButton.addActionListener(e -> launchAction.accept(this));
@@ -176,18 +180,12 @@ public class MainPanel extends JPanel {
       add(mainPanel, BorderLayout.CENTER);
     }
 
-    final JButton quitButton =
-        new JButtonBuilder()
-            .title(I18n.text("startup.MainPanel.btn.Quit.Lbl"))
-            .toolTip(I18n.text("startup.MainPanel.btn.Quit.Tltp"))
-            .actionListener(quitAction)
-            .build();
     playButton.putClientProperty(FlatClientProperties.STYLE_CLASS, "primary");
     startBlockedReason.setForeground(UIManager.getColor("Label.disabledForeground"));
     final JPanel navigation =
-        new JPanelBuilder().add(playButton).add(backButton).add(quitButton).build();
+        new JPanelBuilder().add(playButton).add(backButton).build();
     // the reason sits left of Play; an equally wide strut on the right keeps the buttons centred
-    final JPanel buttonsPanel = new JPanel(new GridBagLayout());
+    buttonsPanel = new JPanel(new GridBagLayout());
     buttonsPanel.add(
         startBlockedReason,
         new GridBagConstraintsBuilder(0, 0)
@@ -199,6 +197,7 @@ public class MainPanel extends JPanel {
         startBlockedReasonBalance, new GridBagConstraintsBuilder(2, 0).weightX(1).build());
     buttonsPanel.setBorder(SectionHeader.ruleAbove());
     add(buttonsPanel, BorderLayout.SOUTH);
+    add(mainMenu, BorderLayout.WEST);
     setPreferredSize(initialSize);
     updatePlayButtonState();
   }
@@ -326,7 +325,10 @@ public class MainPanel extends JPanel {
     gameSelectorPanel.setOptionScope(panel instanceof LocalSetupPanel ? Scope.ALL : Scope.SHARED);
     gameSelectorPanel.setVisible(!isMenu);
     showGameOptions();
-    playButton.setVisible(!isMenu);
+    buttonsPanel.setVisible(!isMenu);
+    mainMenu.showCurrent(panel);
+    // a stray click in the menu must not close a game that others have joined
+    mainMenu.setVisible(panel.getChatModel() == null);
     backButton.setVisible(backAction.get().isPresent());
 
     gameSetupPanelHolder.removeAll();

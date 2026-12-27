@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.startup.ui.panels.main;
 
 import games.strategy.engine.framework.startup.launcher.ILauncher;
+import games.strategy.engine.framework.startup.ui.MainMenu;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorPanel;
 import games.strategy.engine.framework.ui.background.WaitWindow;
@@ -31,7 +32,7 @@ public class MainPanelBuilder {
 
     final MainPanel mainPanel =
         new MainPanel(
-            quitAction,
+            new MainMenu(headedServerSetupModel, quitAction),
             gameSelectorPanel,
             getMainPanelLaunchAction(headedServerSetupModel),
             Optional.ofNullable(headedServerSetupModel.getPanel())

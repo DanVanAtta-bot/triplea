@@ -49,7 +49,7 @@ public class HeadedServerSetupModel {
   @Getter @Setter private JFrame ui;
 
   public void showSelectType() {
-    setGameTypePanel(new MetaSetupPanel(this), null);
+    setGameTypePanel(new MetaSetupPanel(), null);
   }
 
   public void showMultiplayer() {

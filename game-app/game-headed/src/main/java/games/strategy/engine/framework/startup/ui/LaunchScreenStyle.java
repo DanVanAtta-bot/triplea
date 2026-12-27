@@ -26,7 +26,7 @@ import lombok.experimental.UtilityClass;
 
 /**
  * Draws menu entries as clickable text without a box, the way a game's main menu does. An entry
- * lights up with a bar on its left while it is hovered or focused.
+ * lights up with a bar on its left while it is hovered, focused or selected.
  */
 @UtilityClass
 public class LaunchScreenStyle {
@@ -121,7 +121,8 @@ public class LaunchScreenStyle {
 
   private static boolean isHighlighted(final AbstractButton button) {
     return button.isEnabled()
-        && (button.getModel().isRollover()
+        && (button.isSelected()
+            || button.getModel().isRollover()
             || Boolean.TRUE.equals(button.getClientProperty(KEYBOARD_FOCUS)));
   }
 
