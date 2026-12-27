@@ -7,8 +7,10 @@ import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
 import java.net.URI;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicHTML;
 import lombok.experimental.UtilityClass;
 import org.triplea.awt.OpenFileUtility;
 import org.triplea.config.product.ProductVersionReader;
@@ -38,13 +40,33 @@ public class EngineVersionCheck {
           I18n.text(
               "setup.EngineVersionCheck.lastUpdateFailed", version, UrlConstants.DOWNLOAD_WEBSITE));
     } else {
-      check(parent, false);
+      offerUpdate(parent);
     }
   }
 
-  /** Offers any newer build, and tells the player if there is none. */
-  public static void checkNow(final Component parent) {
-    ThreadRunner.runInNewThread(() -> check(parent, true));
+  private static void offerUpdate(final Component parent) {
+    find(parent, ClientSetting.updateToEveryBuild.getSetting())
+        .filter(finding -> finding.action() != null)
+        .ifPresent(finding -> offer(parent, finding));
+  }
+
+  private static void offer(final Component parent, final Finding finding) {
+    final String notNow = I18n.text("setup.EngineVersionCheck.notNow");
+    final int selectedOption =
+        JOptionPane.showOptionDialog(
+            parent,
+            BasicHTML.isHTMLString(finding.message())
+                ? new JEditorPaneWithClickableLinks(finding.message())
+                : finding.message(),
+            I18n.text("setup.EngineVersionCheck.title"),
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.PLAIN_MESSAGE,
+            null,
+            new Object[] {finding.actionName(), notNow},
+            finding.actionName());
+    if (selectedOption == 0) {
+      finding.action().run();
+    }
   }
 
   /** Tells the player why they need a newer version, with a button that looks for it. */
@@ -63,77 +85,68 @@ public class EngineVersionCheck {
                   new Object[] {update, I18n.text("setup.EngineVersionCheck.notNow")},
                   update);
           if (selectedOption == 0) {
-            checkNow(parent);
+            ThreadRunner.runInNewThread(() -> checkNow(parent));
           }
         });
   }
 
-  @VisibleForTesting
-  static void check(final Component parent, final boolean askedByPlayer) {
+  /** Offers any newer build, and tells the player if there is none. */
+  private static void checkNow(final Component parent) {
+    final Finding finding = find(parent, true).orElse(null);
+    if (finding == null) {
+      SwingComponents.showError(
+          parent,
+          I18n.text("setup.EngineVersionCheck.title"),
+          I18n.text("setup.EngineVersionCheck.serverUnreachable", UrlConstants.DOWNLOAD_WEBSITE));
+    } else if (finding.action() == null) {
+      SwingComponents.showDialog(
+          parent, I18n.text("setup.EngineVersionCheck.title"), finding.message());
+    } else {
+      offer(parent, finding);
+    }
+  }
+
+  /**
+   * What the server says about newer builds.
+   *
+   * @param message Plain text or HTML.
+   * @param action Gets the newer build; null if there is none. Not for the UI thread.
+   */
+  record Finding(String message, @Nullable String actionName, @Nullable Runnable action) {}
+
+  /** Asks the server for a newer build; empty if it can't be reached. */
+  static Optional<Finding> find(final Component parent, final boolean everyBuild) {
     final URI server = ClientSetting.lobbyUri.getValueOrThrow();
     final String version = ProductVersionReader.getCurrentVersion();
-    final Optional<LatestVersionResponse> answer =
-        askedByPlayer || ClientSetting.updateToEveryBuild.getSetting()
+    return (everyBuild
             ? LatestVersionClient.fetchLatestBuild(server, version)
-            : LatestVersionClient.fetchLatestVersion(server, version);
+            : LatestVersionClient.fetchLatestVersion(server, version))
+        .map(response -> toFinding(parent, server, version, response));
+  }
 
-    if (answer.isEmpty()) {
-      if (askedByPlayer) {
-        SwingComponents.showError(
-            parent,
-            I18n.text("setup.EngineVersionCheck.title"),
-            I18n.text("setup.EngineVersionCheck.serverUnreachable", UrlConstants.DOWNLOAD_WEBSITE));
-      }
-      return;
-    }
-    final LatestVersionResponse response = answer.get();
+  private static Finding toFinding(
+      final Component parent,
+      final URI server,
+      final String version,
+      final LatestVersionResponse response) {
     if (response.getRecommendedUpdateAction().equals(RecommendedAction.NO_UPDATE.toString())) {
-      if (askedByPlayer) {
-        SwingComponents.showDialog(
-            parent,
-            I18n.text("setup.EngineVersionCheck.title"),
-            I18n.text("setup.EngineVersionCheck.noNewerVersion", version));
-      }
-      return;
+      return new Finding(I18n.text("setup.EngineVersionCheck.noNewerVersion", version), null, null);
     }
-
     final String updatesUrl = LatestVersionClient.getUpdateDescriptorUrl(server);
     final Optional<String> newVersion =
         hasUpdater() ? EngineUpdater.findNewVersion(updatesUrl) : Optional.empty();
     // An update closes TripleA, so it is offered on the start screen and in the lobby, not during a
     // game.
     if (newVersion.isEmpty() || !parent.isShowing()) {
-      final int selectedOption =
-          JOptionPane.showOptionDialog(
-              parent,
-              new JEditorPaneWithClickableLinks(response.getUpgradeMessageHtml()),
-              I18n.text("setup.EngineVersionCheck.title"),
-              JOptionPane.DEFAULT_OPTION,
-              JOptionPane.PLAIN_MESSAGE,
-              null,
-              new Object[] {I18n.text("setup.EngineVersionCheck.openDownloadPage")},
-              null);
-      if (selectedOption == 0) {
-        OpenFileUtility.openUrl(parent, response.getDownloadPageUrl());
-      }
-      return;
+      return new Finding(
+          response.getUpgradeMessageHtml(),
+          I18n.text("setup.EngineVersionCheck.openDownloadPage"),
+          () -> OpenFileUtility.openUrl(parent, response.getDownloadPageUrl()));
     }
-    final String updateNow = I18n.text("setup.EngineVersionCheck.updateNow");
-    final int selectedOption =
-        JOptionPane.showOptionDialog(
-            parent,
-            I18n.text("setup.EngineVersionCheck.offer", newVersion.get(), version),
-            I18n.text("setup.EngineVersionCheck.title"),
-            JOptionPane.DEFAULT_OPTION,
-            JOptionPane.PLAIN_MESSAGE,
-            null,
-            new Object[] {
-              updateNow, I18n.text("setup.EngineVersionCheck.notNow"),
-            },
-            updateNow);
-    if (selectedOption == 0) {
-      EngineUpdater.update(parent, updatesUrl, newVersion.get());
-    }
+    return new Finding(
+        I18n.text("setup.EngineVersionCheck.offer", newVersion.get(), version),
+        I18n.text("setup.EngineVersionCheck.updateNow"),
+        () -> EngineUpdater.update(parent, updatesUrl, newVersion.get()));
   }
 
   /**

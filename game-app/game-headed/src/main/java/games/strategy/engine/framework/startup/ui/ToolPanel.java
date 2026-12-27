@@ -13,7 +13,9 @@ public class ToolPanel extends MenuPanel {
   public enum Tool {
     MAPS,
     PREFERENCES,
-    MAP_CREATOR
+    MAP_CREATOR,
+    UPDATES,
+    USER_GUIDE
   }
 
   @Getter private final Tool tool;

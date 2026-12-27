@@ -1,13 +1,13 @@
 package games.strategy.engine.framework.startup.ui;
 
-import games.strategy.engine.auto.update.EngineVersionCheck;
+import games.strategy.engine.auto.update.UpdatePanel;
 import games.strategy.engine.framework.HtmlUtils;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
+import games.strategy.engine.framework.ui.UserGuidePanel;
 import games.strategy.triplea.EngineImageLoader;
-import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.SettingsWindow;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -24,7 +24,6 @@ import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import org.triplea.swing.JButtonBuilder;
-import org.triplea.swing.SwingComponents;
 import tools.map.making.ui.MapCreator;
 
 /**
@@ -80,6 +79,16 @@ public class MainMenu extends JPanel {
                   }
                 })
             .build());
+    tools.put(
+        Tool.UPDATES,
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.CheckForUpdates.Lbl"))
+            .actionListener(() -> model.showTool(Tool.UPDATES, new UpdatePanel(), () -> {}))
+            .build());
+    tools.put(
+        Tool.USER_GUIDE,
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.UserGuideHelp.Lbl"))
+            .actionListener(() -> model.showTool(Tool.USER_GUIDE, new UserGuidePanel(), () -> {}))
+            .build());
     setBorder(
         BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 0, 1, UIManager.getColor("Separator.foreground")),
@@ -114,15 +123,8 @@ public class MainMenu extends JPanel {
         tools.get(Tool.MAPS),
         tools.get(Tool.PREFERENCES),
         tools.get(Tool.MAP_CREATOR),
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.CheckForUpdates.Lbl"))
-            .actionListener(c -> EngineVersionCheck.checkNow(frameOf(c)))
-            .build(),
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.UserGuideHelp.Lbl"))
-            .actionListener(
-                c ->
-                    SwingComponents.newOpenUrlConfirmationDialog(
-                        frameOf(c), UrlConstants.USER_GUIDE))
-            .build(),
+        tools.get(Tool.UPDATES),
+        tools.get(Tool.USER_GUIDE),
         new JButtonBuilder(I18n.text("startup.MainPanel.btn.Quit.Lbl"))
             .toolTipText(I18n.text("startup.MainPanel.btn.Quit.Tltp"))
             .actionListener(quitAction)

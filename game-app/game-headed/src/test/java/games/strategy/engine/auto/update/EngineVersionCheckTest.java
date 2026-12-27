@@ -70,17 +70,11 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   }
 
   @ParameterizedTest
-  @CsvSource({
-    "false, false, false",
-    "false, true,  true",
-    "true,  false, true",
-    "true,  true,  true",
-  })
-  void asksForEveryBuildIfThePlayerAsksOrChoseThatForTheStart(
-      final boolean askedByPlayer, final boolean everyBuildSetting, final boolean everyBuild) {
-    ClientSetting.updateToEveryBuild.setValue(everyBuildSetting);
+  @CsvSource({"true", "false"})
+  void theStartAsksForEveryBuildOnlyIfThePlayerChoseThat(final boolean everyBuild) {
+    ClientSetting.updateToEveryBuild.setValue(everyBuild);
 
-    EngineVersionCheck.check(parent, askedByPlayer);
+    EngineVersionCheck.checkAtStartup(parent);
 
     server.verify(
         () -> LatestVersionClient.fetchLatestBuild(any(), any()), times(everyBuild ? 1 : 0));
@@ -88,38 +82,43 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
         () -> LatestVersionClient.fetchLatestVersion(any(), any()), times(everyBuild ? 0 : 1));
   }
 
-  @ParameterizedTest
-  @CsvSource({"true, 1", "false, 0"})
-  void onlyAPlayerWhoAsksIsToldThatThereIsNoUpdate(final boolean askedByPlayer, final int told) {
+  @Test
+  void theStartSaysNothingIfThereIsNoUpdate() {
     serverAnswers("NO_UPDATE");
 
-    EngineVersionCheck.check(parent, askedByPlayer);
+    EngineVersionCheck.checkAtStartup(parent);
 
-    messages.verify(
-        () -> SwingComponents.showDialog(any(), any(), contains("There is no newer version")),
-        times(told));
+    questions.verifyNoInteractions();
+    messages.verifyNoInteractions();
   }
 
-  @ParameterizedTest
-  @CsvSource({"true, 1", "false, 0"})
-  void onlyAPlayerWhoAsksIsToldThatTheServerDidNotAnswer(
-      final boolean askedByPlayer, final int told) {
-    EngineVersionCheck.check(parent, askedByPlayer);
+  @Test
+  void theStartSaysNothingIfTheServerDoesNotAnswer() {
+    EngineVersionCheck.checkAtStartup(parent);
 
-    messages.verify(
-        () -> SwingComponents.showError(any(), any(), contains("Could not reach")), times(told));
+    questions.verifyNoInteractions();
+    messages.verifyNoInteractions();
+  }
+
+  @Test
+  void thereIsNothingToDoWithoutANewerVersion() {
+    serverAnswers("NO_UPDATE");
+
+    final var finding = EngineVersionCheck.find(parent, true).orElseThrow();
+
+    assertThat(finding.message()).contains("There is no newer version");
+    assertThat(finding.action()).isNull();
   }
 
   /** The test has no install4j launcher, just like a zip and a development build. */
   @ParameterizedTest
-  @CsvSource({"true, true", "true, false", "false, true", "false, false"})
-  void withoutInstall4jsLauncherTheButtonOpensTheDownloadPage(
-      final boolean askedByPlayer, final boolean updaterSetting) {
+  @CsvSource({"true", "false"})
+  void withoutInstall4jsLauncherTheButtonOpensTheDownloadPage(final boolean updaterSetting) {
     ClientSetting.useInstall4jUpdater.setValue(updaterSetting);
     serverAnswers("UPDATE_RECOMMENDED");
     playerChooses(0);
 
-    EngineVersionCheck.check(parent, askedByPlayer);
+    EngineVersionCheck.checkAtStartup(parent);
 
     browser.verify(() -> OpenFileUtility.openUrl(parent, DOWNLOAD_PAGE_URL));
   }
@@ -129,7 +128,7 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     serverAnswers("UPDATE_RECOMMENDED");
     playerChooses(JOptionPane.CLOSED_OPTION);
 
-    EngineVersionCheck.check(parent, true);
+    EngineVersionCheck.checkAtStartup(parent);
 
     browser.verifyNoInteractions();
   }

@@ -56,7 +56,7 @@ public class GameNotesView extends JEditorPane {
   }
 
   /** HTML kit that scales embedded images down to fit the viewport width. */
-  private static final class ScalingHtmlEditorKit extends HTMLEditorKit {
+  static final class ScalingHtmlEditorKit extends HTMLEditorKit {
     @Override
     public ViewFactory getViewFactory() {
       final ViewFactory delegate = super.getViewFactory();
