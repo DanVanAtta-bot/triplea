@@ -37,6 +37,8 @@ public class LaunchScreenStyle {
   static final Color HIGHLIGHT = new Color(0xE5, 0x39, 0x35);
 
   private static final Color HIGHLIGHT_HOVER = new Color(0xEF, 0x53, 0x50);
+  /** Room either side of a menu entry's text, where the highlight marker shows. */
+  static final int MARKER_SPACE = 28;
 
   private static final String STYLED = "LaunchScreenStyle.styled";
   private static final String KEYBOARD_FOCUS = "LaunchScreenStyle.keyboardFocus";
@@ -194,7 +196,6 @@ public class LaunchScreenStyle {
   /** Leaves room either side of the text and draws a small arrow in it while highlighted. */
   private static final class HighlightMarkerBorder extends AbstractBorder {
     private static final long serialVersionUID = 4321098765432109876L;
-    private static final int MARKER_SPACE = 28;
 
     @Override
     public Insets getBorderInsets(final Component c, final Insets insets) {

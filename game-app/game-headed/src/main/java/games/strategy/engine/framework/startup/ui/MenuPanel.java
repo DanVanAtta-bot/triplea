@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import javax.swing.Action;
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -32,6 +33,7 @@ public abstract class MenuPanel extends SetupPanel {
   private static final int PRIMARY_FONT_INCREASE = 10;
   private static final int SECONDARY_FONT_INCREASE = 3;
   private static final int SHORT_RULE_WIDTH = 180;
+  private static final int LEFT_MARGIN = 64;
 
   /** The logo asset is small; the menus show it larger, at the cost of some softness. */
   private static final float LOGO_SCALE = 1.5f;
@@ -44,21 +46,25 @@ public abstract class MenuPanel extends SetupPanel {
     setLayout(new BorderLayout());
     final JPanel buttonColumn = new JPanel(new GridBagLayout());
     int row = 0;
-    buttonColumn.add(new JLabel(new ImageIcon(loadLogo())), centered(row++, 20));
+    buttonColumn.setBorder(BorderFactory.createEmptyBorder(0, LEFT_MARGIN, 0, 0));
+    final JLabel logo = new JLabel(new ImageIcon(loadLogo()));
+    // lines the logo up with the entries' text, which leaves room for the highlight marker
+    logo.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.MARKER_SPACE, 0, 0));
+    buttonColumn.add(logo, leftAligned(row++, 20));
     for (final JButton button : primary) {
       button.setText(button.getText().toUpperCase(Locale.ROOT));
       LaunchScreenStyle.styleAsMenuItem(button, PRIMARY_FONT_INCREASE);
-      buttonColumn.add(button, centered(row++, 4));
+      buttonColumn.add(button, leftAligned(row++, 4));
     }
     if (!secondary.isEmpty()) {
-      buttonColumn.add(newShortRule(), centered(row++, 20));
+      buttonColumn.add(newShortRule(), leftAligned(row++, 20));
     }
     for (int i = 0; i < secondary.size(); i++) {
       final JButton button = secondary.get(i);
       LaunchScreenStyle.styleAsMenuItem(button, SECONDARY_FONT_INCREASE);
-      buttonColumn.add(button, centered(row++, i == 0 ? 16 : 2));
+      buttonColumn.add(button, leftAligned(row++, i == 0 ? 24 : 2));
     }
-    add(buttonColumn);
+    add(buttonColumn, BorderLayout.WEST);
   }
 
   /** A short rule that splits the primary entries from the secondary ones. */
@@ -77,9 +83,9 @@ public abstract class MenuPanel extends SetupPanel {
         Image.SCALE_SMOOTH);
   }
 
-  private static GridBagConstraints centered(final int row, final int spaceAbove) {
+  private static GridBagConstraints leftAligned(final int row, final int spaceAbove) {
     return new GridBagConstraintsBuilder(0, row)
-        .anchor(GridBagConstraintsAnchor.CENTER)
+        .anchor(GridBagConstraintsAnchor.WEST)
         .fill(GridBagConstraintsFill.NONE)
         .insets(new Insets(spaceAbove, 0, 0, 0))
         .build();
