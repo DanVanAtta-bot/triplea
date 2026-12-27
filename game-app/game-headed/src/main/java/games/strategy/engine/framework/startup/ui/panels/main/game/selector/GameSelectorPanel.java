@@ -254,7 +254,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
           if (gameData == null) {
             mapThumbnail.clear();
           } else {
-            mapThumbnail.showMap(gameData.getMapName());
+            mapThumbnail.showMapOf(gameData);
           }
 
           final boolean canChangeHostBotGameData = canChangeHostBotGameData();
