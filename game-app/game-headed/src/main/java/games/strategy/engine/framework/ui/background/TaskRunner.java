@@ -6,17 +6,15 @@ import java.util.function.Consumer;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import javax.swing.SwingWorker;
-import javax.swing.WindowConstants;
 import lombok.Builder;
 import org.triplea.java.function.ThrowingRunnable;
-import org.triplea.swing.SwingComponents;
 
 /**
- * Runs a background task with a wait dialog in the foreground. Similar to {@see
+ * Runs a background task with a wait screen in the foreground. Similar to {@see
  * BackgroundTaskRunner} except:
  *
  * <ul>
- *   <li>Wait dialog can be closed.
+ *   <li>A cancelled task returns normally.
  *   <li>Does not throw exceptions, instead invokes an exception handler
  * </ul>
  *
@@ -30,33 +28,28 @@ public class TaskRunner<E extends Exception> {
    */
   @Nonnull private final Consumer<E> exceptionHandler;
 
-  /**
-   * Title of the wait spinner window that is displayed to user while a background action is being
-   * executed.
-   */
+  /** Text that is displayed to user while a background action is being executed. */
   @Nonnull private final String waitDialogTitle;
 
   /**
-   * Runs a task with a closeable wait spinner dialog in the foreground. THe wait spinner closes
-   * when the task completes. If the spinner dialog is closed, then the background task is
-   * cancelled. If there are any exceptions encountered, the spinner dialog is closed and the {@see
-   * exceptionHandler} {@code Consumer} property is called.
+   * Runs a task with a wait screen in the foreground, which the user can cancel. The screen closes
+   * when the task completes. If there are any exceptions encountered, the {@see exceptionHandler}
+   * {@code Consumer} property is called.
    *
    * @param backgroundAction The action to be executed.
    */
   public void run(final ThrowingRunnable<E> backgroundAction) {
     Preconditions.checkNotNull(backgroundAction);
     final AtomicReference<Exception> exceptionRef = new AtomicReference<>();
-    final WaitDialog waitDialog = new WaitDialog(null, waitDialogTitle);
-    waitDialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-
-    final SwingWorker<Void, Void> worker =
-        buildBackgroundJobRunnerWithWaitDialog(backgroundAction, exceptionRef, waitDialog);
-    // If wait dialog is closed, then cancel the worker background job.
-    SwingComponents.addWindowClosedListener(waitDialog, () -> worker.cancel(true));
-
-    worker.execute();
-    waitDialog.setVisible(true);
+    final AtomicReference<SwingWorker<Void, Void>> workerRef = new AtomicReference<>();
+    final WaitScreen waitScreen =
+        new WaitScreen(
+            BackgroundTaskRunner.getMainFrame(),
+            waitDialogTitle,
+            () -> workerRef.get().cancel(true));
+    workerRef.set(buildBackgroundJobRunner(backgroundAction, exceptionRef, waitScreen));
+    workerRef.get().execute();
+    waitScreen.showAndWait();
 
     try {
       @SuppressWarnings("unchecked")
@@ -69,10 +62,10 @@ public class TaskRunner<E extends Exception> {
     }
   }
 
-  private SwingWorker<Void, Void> buildBackgroundJobRunnerWithWaitDialog(
+  private SwingWorker<Void, Void> buildBackgroundJobRunner(
       final ThrowingRunnable<E> backgroundAction,
       final AtomicReference<Exception> exceptionRef,
-      final WaitDialog waitDialog) {
+      final WaitScreen waitScreen) {
     return new SwingWorker<>() {
       @Override
       protected Void doInBackground() {
@@ -86,8 +79,7 @@ public class TaskRunner<E extends Exception> {
 
       @Override
       protected void done() {
-        waitDialog.setVisible(false);
-        waitDialog.dispose();
+        waitScreen.close();
       }
     };
   }

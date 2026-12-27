@@ -54,7 +54,7 @@ public final class BackgroundTaskRunner {
                                 },
                                 null,
                                 RuntimeException.class,
-                                cancelAction -> new WaitDialog(mainFrame, message)))));
+                                cancelAction -> new WaitScreen(mainFrame, message, null)))));
   }
 
   /**
@@ -124,14 +124,14 @@ public final class BackgroundTaskRunner {
         backgroundAction,
         runOnEdtBeforeDialogClose,
         exceptionType,
-        cancelAction -> new WaitDialog(mainFrame, message, cancelAction));
+        cancelAction -> new WaitScreen(mainFrame, message, cancelAction));
   }
 
   private static <T, E extends Exception> T runInBackgroundAndReturn(
       final ThrowingSupplier<T, E> backgroundAction,
       final Consumer<T> runOnEdtBeforeDialogClose,
       final Class<E> exceptionType,
-      final Function<Runnable, WaitDialog> createDialog)
+      final Function<Runnable, WaitScreen> createScreen)
       throws E, InterruptedException {
     checkNotNull(backgroundAction);
     checkNotNull(exceptionType);
@@ -139,7 +139,7 @@ public final class BackgroundTaskRunner {
     final AtomicReference<T> resultRef = new AtomicReference<>();
     final AtomicReference<Throwable> exceptionRef = new AtomicReference<>();
     final AtomicReference<Runnable> cancelActionRef = new AtomicReference<>();
-    final WaitDialog waitDialog = createDialog.apply(() -> cancelActionRef.get().run());
+    final WaitScreen waitScreen = createScreen.apply(() -> cancelActionRef.get().run());
     final SwingWorker<T, Void> worker =
         new SwingWorker<>() {
           @Override
@@ -163,20 +163,18 @@ public final class BackgroundTaskRunner {
               Thread.currentThread().interrupt();
               exceptionRef.set(e);
             } finally {
-              waitDialog.setVisible(false);
-              waitDialog.dispose();
+              waitScreen.close();
             }
           }
         };
     cancelActionRef.set(
         () -> {
           if (worker.cancel(true)) {
-            waitDialog.dispose();
+            waitScreen.close();
           }
         });
     worker.execute();
-    // Our JDialog is modal, so setVisible is blocking here
-    waitDialog.setVisible(true);
+    waitScreen.showAndWait();
 
     if (worker.isCancelled()) {
       throw new InterruptedException("Task was cancelled by user");
