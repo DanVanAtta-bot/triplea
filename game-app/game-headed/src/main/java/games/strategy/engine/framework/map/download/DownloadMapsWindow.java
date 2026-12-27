@@ -9,6 +9,8 @@ import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener
 import games.strategy.engine.framework.map.download.DownloadFile.DownloadState;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.map.listing.MapListingFetcher;
+import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
+import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
@@ -31,6 +33,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import javax.annotation.Nullable;
 import javax.swing.Box;
 import javax.swing.JButton;
 import javax.swing.JEditorPane;
@@ -45,6 +48,7 @@ import javax.swing.RowFilter;
 import javax.swing.RowSorter;
 import javax.swing.SortOrder;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.TableModel;
@@ -60,10 +64,12 @@ import org.triplea.swing.ScreenShareSize;
 import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 
-/// Window that allows for map downloads and removal.
+/// The screen for map downloads and removal. It opens beside the main menu, or in a window of its
+// own
+/// while the main menu is not on screen, eg during a game.
 /// It shows the maps in lists separated into tabs to install/update/remove
 @Slf4j
-public class DownloadMapsWindow extends JFrame {
+public class DownloadMapsWindow extends JPanel {
 
   private final JTabbedPane tabbedPane;
   private MapTab availableMapTab;
@@ -81,19 +87,19 @@ public class DownloadMapsWindow extends JFrame {
 
   private final transient DownloadMapsWindowModel downloadMapsWindowModel;
 
+  /// Null beside the main menu, which is the way out there.
+  @Nullable private final transient Runnable closeAction;
+
   private DownloadMapsWindow(
       final Collection<String> pendingDownloadMapNames,
-      DownloadMapsWindowModel downloadMapsWindowModel) {
-    super(I18n.text("setup.DownloadMapsWindow.title"));
+      final DownloadMapsWindowModel downloadMapsWindowModel,
+      @Nullable final Runnable closeAction) {
+    super(new BorderLayout());
     this.downloadMapsWindowModel = downloadMapsWindowModel;
+    this.closeAction = closeAction;
     getMapStore().addMapStatusListener(this::handleMapStatusChange);
     DownloadCoordinator.instance.addDownloadListener(getMapStore());
 
-    setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-    setSize(MIN_WIDTH, MIN_HEIGHT);
-    setMinimumSize(new Dimension(200, 200));
-
-    setIconImage(EngineImageLoader.loadFrameIcon());
     progressPanel = new MapDownloadProgressPanel();
 
     final Set<MapDownloadItem> pendingDownloads = new HashSet<>();
@@ -126,14 +132,13 @@ public class DownloadMapsWindow extends JFrame {
     // the map list takes any extra height; the download progress area keeps a fixed height
     splitPane.setResizeWeight(1.0);
     add(splitPane);
-    ScreenShareSize.apply(this, SCREEN_SHARE, SCREEN_SHARE);
-    // the split pane's height is only known once the window is laid out on screen
-    addComponentListener(
+    // the split pane's height is only known once it is laid out on screen
+    splitPane.addComponentListener(
         new ComponentAdapter() {
           @Override
-          public void componentShown(final ComponentEvent e) {
+          public void componentResized(final ComponentEvent e) {
             splitPane.setDividerLocation(splitPane.getHeight() - PROGRESS_AREA_HEIGHT);
-            removeComponentListener(this);
+            splitPane.removeComponentListener(this);
           }
         });
   }
@@ -328,12 +333,6 @@ public class DownloadMapsWindow extends JFrame {
 
   private ManagedMapStore getMapStore() {
     return downloadMapsWindowModel.getMapStore();
-  }
-
-  @Override
-  public void dispose() {
-    getMapStore().dispose();
-    super.dispose();
   }
 
   private void updateTabTitles() {
@@ -587,7 +586,8 @@ public class DownloadMapsWindow extends JFrame {
     }
 
     private State state;
-    private DownloadMapsWindow window;
+    /// Null while the maps are shown beside the main menu.
+    @Nullable private JFrame window;
 
     SingletonManager() {
       uninitialize();
@@ -657,9 +657,28 @@ public class DownloadMapsWindow extends JFrame {
       assert state == State.INITIALIZING;
       assert window == null;
 
-      window = new DownloadMapsWindow(mapNamesToDownload, downloadMapsWindowModel);
-      SwingComponents.addWindowClosedListener(window, this::uninitialize);
-      LookAndFeelSwingFrameListener.register(window);
+      final Runnable onClosed =
+          () -> {
+            downloadMapsWindowModel.getMapStore().dispose();
+            uninitialize();
+          };
+      if (MainFrame.canShowTools()) {
+        MainFrame.showTool(
+            Tool.MAPS,
+            new DownloadMapsWindow(mapNamesToDownload, downloadMapsWindowModel, null),
+            onClosed);
+      } else {
+        window = new JFrame(I18n.text("setup.DownloadMapsWindow.title"));
+        window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        window.setSize(MIN_WIDTH, MIN_HEIGHT);
+        window.setMinimumSize(new Dimension(200, 200));
+        window.setIconImage(EngineImageLoader.loadFrameIcon());
+        window.add(
+            new DownloadMapsWindow(mapNamesToDownload, downloadMapsWindowModel, window::dispose));
+        ScreenShareSize.apply(window, SCREEN_SHARE, SCREEN_SHARE);
+        SwingComponents.addWindowClosedListener(window, onClosed);
+        LookAndFeelSwingFrameListener.register(window);
+      }
       state = State.INITIALIZED;
 
       show();
@@ -668,8 +687,10 @@ public class DownloadMapsWindow extends JFrame {
     private void show() {
       assert SwingUtilities.isEventDispatchThread();
       assert state == State.INITIALIZED;
-      assert window != null;
 
+      if (window == null) {
+        return; // already on screen beside the main menu
+      }
       window.setVisible(true);
       window.requestFocus();
       window.toFront();
@@ -681,22 +702,22 @@ public class DownloadMapsWindow extends JFrame {
       final Supplier<List<ManagedMap>> mapSelection,
       final Consumer<List<ManagedMap>> tableRemoveAction) {
 
-    return new JPanelBuilder()
-        .border(20)
-        .gridLayout(1, 5)
-        .add(buildMapActionButton(action, mapSelection, tableRemoveAction))
-        .add(Box.createGlue())
-        .add(
-            new JButtonBuilder()
+    final JPanel buttons =
+        new JPanelBuilder()
+            .border(20)
+            .gridLayout(1, 5)
+            .add(buildMapActionButton(action, mapSelection, tableRemoveAction))
+            .add(Box.createGlue())
+            .build();
+    buttons.add(
+        closeAction == null
+            ? Box.createGlue()
+            : new JButtonBuilder()
                 .title(I18n.text("common.close"))
                 .toolTip(I18n.text("setup.DownloadMapsWindow.close.Tltp"))
-                .actionListener(
-                    () -> {
-                      setVisible(false);
-                      dispose();
-                    })
-                .build())
-        .build();
+                .actionListener(closeAction)
+                .build());
+    return buttons;
   }
 
   private JButton buildMapActionButton(

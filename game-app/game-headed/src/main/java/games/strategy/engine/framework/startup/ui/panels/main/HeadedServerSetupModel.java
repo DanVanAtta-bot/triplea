@@ -16,6 +16,8 @@ import games.strategy.engine.framework.startup.ui.MetaSetupPanel;
 import games.strategy.engine.framework.startup.ui.MultiplayerMenuPanel;
 import games.strategy.engine.framework.startup.ui.ServerSetupPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
+import games.strategy.engine.framework.startup.ui.ToolPanel;
+import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.PbemSetupPanel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.PbfSetupPanel;
@@ -28,6 +30,7 @@ import games.strategy.engine.lobby.client.ui.LobbyModel;
 import java.util.Optional;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import lombok.Getter;
@@ -45,6 +48,9 @@ public class HeadedServerSetupModel {
   /** Shows the screen the current one was reached from; absent on the welcome screen. */
   @Nullable private Runnable backAction;
 
+  /** Kept while a tool is shown, so that the players chosen in it survive a look at the tool. */
+  @Nullable private LocalSetupPanel localPanelBehindTool;
+
   @Setter private Consumer<SetupPanel> panelChangeListener;
   @Getter @Setter private JFrame ui;
 
@@ -57,7 +63,11 @@ public class HeadedServerSetupModel {
   }
 
   public void showLocal() {
-    setGameTypePanel(new LocalSetupPanel(gameSelectorModel), this::showSelectType);
+    setGameTypePanel(
+        localPanelBehindTool == null
+            ? new LocalSetupPanel(gameSelectorModel)
+            : localPanelBehindTool,
+        this::showSelectType);
   }
 
   public void showPbf() {
@@ -66,6 +76,18 @@ public class HeadedServerSetupModel {
 
   public void showPbem() {
     setGameTypePanel(new PbemSetupPanel(gameSelectorModel), this::showMultiplayer);
+  }
+
+  /** Whether a tool can take the place of the current screen without ending a network game. */
+  public boolean canShowTools() {
+    return ui != null && ui.isVisible() && (panel == null || panel.getChatModel() == null);
+  }
+
+  public void showTool(final Tool tool, final JComponent content, final Runnable onLeave) {
+    if (panel instanceof LocalSetupPanel localPanel) {
+      localPanelBehindTool = localPanel;
+    }
+    setGameTypePanel(new ToolPanel(tool, content, onLeave), null);
   }
 
   public Optional<Runnable> getBackAction() {
@@ -122,8 +144,14 @@ public class HeadedServerSetupModel {
   }
 
   private void setGameTypePanel(final SetupPanel panel, @Nullable final Runnable backAction) {
-    if (this.panel != null) {
+    if (this.panel != null && this.panel != localPanelBehindTool) {
       this.panel.cancel();
+    }
+    if (localPanelBehindTool != null && !(panel instanceof ToolPanel)) {
+      if (panel != localPanelBehindTool) {
+        localPanelBehindTool.cancel();
+      }
+      localPanelBehindTool = null;
     }
     this.panel = panel;
     this.backAction = backAction;

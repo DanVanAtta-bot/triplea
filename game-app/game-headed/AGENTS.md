@@ -312,6 +312,7 @@ Each tab follows a consistent MVC pattern: `*Tab` (view), `*TabModel` (data), `*
 Setup panels in `games.strategy.engine.framework.startup.ui/`:
 - **`MainMenu`** — The main menu at the left of every launch screen; hidden while hosting or joining a network game
 - **`MetaSetupPanel`** — The empty welcome screen beside it
+- **`ToolPanel`** — Download Maps, Engine Preferences or Map Creator Tools beside it; the first two open in a window of their own while the main window is hidden or shows a network game
 - **`LocalSetupPanel`** — Single-player game setup
 - **`ServerSetupPanel`** — Host a network game
 - **`ClientSetupPanel`** — Join a network game

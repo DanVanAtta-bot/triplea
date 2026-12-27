@@ -2,6 +2,8 @@ package games.strategy.triplea.settings;
 
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
+import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.framework.system.SystemProperties;
 import java.awt.Dimension;
 import java.awt.Frame;
@@ -17,6 +19,7 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -39,10 +42,10 @@ import org.triplea.swing.key.binding.KeyCode;
 import org.triplea.swing.key.binding.SwingKeyBinding;
 
 /**
- * UI window with controls to update game settings and preferences. Settings are grouped by type,
- * the window consists of a TabbedPane and in it, we load one tab per non-hidden {@code
- * SettingType}. All data needed to render the settings UI is pulled from the {@code ClientSetting}
- * enum.
+ * Controls to update game settings and preferences, beside the main menu or, while that is not on
+ * screen (eg during a game), in a window. Settings are grouped by type, the window consists of a
+ * TabbedPane and in it, we load one tab per non-hidden {@code SettingType}. All data needed to
+ * render the settings UI is pulled from the {@code ClientSetting} enum.
  *
  * @see ClientSetting
  */
@@ -51,6 +54,7 @@ public enum SettingsWindow {
   INSTANCE;
 
   private @Nullable JDialog dialog;
+  private boolean shownInMainWindow;
   private @Nullable JTabbedPane tabbedPane;
   private final Map<ClientSettingSwingUiBinding, SelectionComponent<JComponent>>
       selectionComponentsBySetting = new EnumMap<>(ClientSettingSwingUiBinding.class);
@@ -60,20 +64,27 @@ public enum SettingsWindow {
     Optional.ofNullable(INSTANCE.tabbedPane).ifPresent(SwingUtilities::updateComponentTreeUI);
   }
 
-  /** Disposes window and nulls out references. */
+  /** Disposes the window, if there is one, and nulls out references. */
   public void close() {
     if (dialog != null) {
       dialog.dispose();
       dialog = null;
     }
 
+    shownInMainWindow = false;
     selectionComponentsBySetting.clear();
   }
 
-  /** Opens the settings Swing window. */
+  /** Shows the settings; {@code owner} owns the window if they need one. */
   public void open(final Frame owner) {
     Preconditions.checkState(SwingUtilities.isEventDispatchThread());
-    if (dialog == null) {
+    if (shownInMainWindow) {
+      return;
+    }
+    if (dialog == null && MainFrame.canShowTools()) {
+      shownInMainWindow = true;
+      MainFrame.showTool(Tool.PREFERENCES, newContentPane(), this::close);
+    } else if (dialog == null) {
       dialog = new JDialog(owner, I18n.text("settings.SettingsWindow.title"));
       dialog.setContentPane(newContentPane());
       dialog.setMinimumSize(new Dimension(400, 50));
@@ -220,6 +231,10 @@ public enum SettingsWindow {
   }
 
   private JComponent buildButtonPanel() {
+    final JButton closeButton =
+        new JButtonBuilder().title(I18n.text("common.close")).actionListener(this::close).build();
+    // beside the main menu, the menu is the way out
+    closeButton.setVisible(!shownInMainWindow);
     return new JPanelBuilder()
         .border(20, 0, 0, 0)
         .horizontalAlignmentCenter()
@@ -231,11 +246,7 @@ public enum SettingsWindow {
                 .actionListener(this::saveSettings)
                 .build())
         .addHorizontalStrut(5)
-        .add(
-            new JButtonBuilder()
-                .title(I18n.text("common.close"))
-                .actionListener(this::close)
-                .build())
+        .add(closeButton)
         .addHorizontalStrut(5)
         .add(
             new JButtonBuilder()
@@ -256,7 +267,7 @@ public enum SettingsWindow {
     final SaveFunction.SaveResult saveResult =
         SaveFunction.saveSettings(getSelectedSelectionComponents(), ClientSetting::flush);
     JOptionPane.showMessageDialog(
-        dialog,
+        tabbedPane,
         saveResult.message,
         I18n.text("settings.SettingsWindow.results"),
         saveResult.dialogType);

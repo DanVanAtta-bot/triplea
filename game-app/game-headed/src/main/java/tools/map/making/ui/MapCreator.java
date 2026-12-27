@@ -1,19 +1,15 @@
 package tools.map.making.ui;
 
-import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
 import java.awt.Container;
 import java.awt.Dimension;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import lombok.experimental.UtilityClass;
 import org.triplea.swing.JButtonBuilder;
-import org.triplea.swing.JFrameBuilder;
-import org.triplea.swing.ScreenShareSize;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
 import tools.map.making.ui.runnable.AutoPlacementFinderTask;
@@ -26,11 +22,11 @@ import tools.map.making.ui.runnable.PolygonGrabberTask;
 import tools.map.making.ui.runnable.TileImageBreakerTask;
 import tools.map.making.ui.runnable.TileImageReconstructorTask;
 
-/** A frame that will run the different map making utilities we have. */
+/** The screen that runs the different map making utilities we have. */
 @UtilityClass
 public class MapCreator {
 
-  public static void openMapCreatorWindow() {
+  public static JPanel newPanel() {
     final JPanel mapPropertiesPanel = MapPropertiesPanel.build();
 
     final JPanel mainPanel = new JPanel();
@@ -48,21 +44,10 @@ public class MapCreator {
     addButtonToSidePanel(
         sidePanel, "Other: Optional Things", mainPanel, getOptionalUtilitiesPanel());
 
-    final JFrame frame =
-        new JFrameBuilder()
-            .title("TripleA Map Creator Tools")
-            .iconImage(EngineImageLoader.loadFrameIcon())
-            .disposeOnClose()
-            .layout(new BorderLayout())
-            .build();
-
-    final Container contentPane = frame.getContentPane();
-    contentPane.add(new JScrollPane(sidePanel), BorderLayout.WEST);
-    contentPane.add(new JScrollPane(mainPanel), BorderLayout.CENTER);
-
-    frame.pack();
-    ScreenShareSize.apply(frame, 0.6, 0.7);
-    frame.setVisible(true);
+    final JPanel panel = new JPanel(new BorderLayout());
+    panel.add(new JScrollPane(sidePanel), BorderLayout.WEST);
+    panel.add(new JScrollPane(mainPanel), BorderLayout.CENTER);
+    return panel;
   }
 
   private static JPanel getOptionalUtilitiesPanel() {

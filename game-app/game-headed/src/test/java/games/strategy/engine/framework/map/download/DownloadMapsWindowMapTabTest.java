@@ -117,7 +117,7 @@ class DownloadMapsWindowMapTabTest {
     return Optional.empty();
   }
 
-  /// The window is a JFrame which cannot be shown in headless tests, so only its map store is set.
+  /// The constructor builds the whole screen, so only the map store is set.
   private static DownloadMapsWindow newWindow(final ManagedMapStore mapStore) throws Exception {
     final DownloadMapsWindowModel model = mock(DownloadMapsWindowModel.class);
     when(model.getMapStore()).thenReturn(mapStore);

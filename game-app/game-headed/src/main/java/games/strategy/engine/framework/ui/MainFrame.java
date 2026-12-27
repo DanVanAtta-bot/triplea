@@ -2,6 +2,7 @@ package games.strategy.engine.framework.ui;
 
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
+import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
 import games.strategy.engine.framework.startup.ui.panels.main.MainPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.MainPanelBuilder;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import org.triplea.game.client.HeadedGameRunner;
@@ -37,11 +39,13 @@ public class MainFrame {
 
   private final JFrame mainJFrame;
   private final MainPanel mainPanel;
+  private final HeadedServerSetupModel headedServerSetupModel;
   private final List<Runnable> quitActions = new ArrayList<>();
 
   private MainFrame(
       final HeadedServerSetupModel headedServerSetupModel,
       final GameSelectorModel gameSelectorModel) {
+    this.headedServerSetupModel = headedServerSetupModel;
     mainJFrame =
         JFrameBuilder.builder()
             .title("TripleA")
@@ -120,6 +124,16 @@ public class MainFrame {
 
   public static void hide() {
     SwingUtilities.invokeLater(() -> instance.mainJFrame.setVisible(false));
+  }
+
+  /** False while the main window is hidden, eg during a game, or shows a network game. */
+  public static boolean canShowTools() {
+    return instance != null && instance.headedServerSetupModel.canShowTools();
+  }
+
+  /** Shows a tool beside the main menu; {@code onLeave} runs once another screen replaces it. */
+  public static void showTool(final Tool tool, final JComponent content, final Runnable onLeave) {
+    instance.headedServerSetupModel.showTool(tool, content, onLeave);
   }
 
   public static void addQuitAction(final Runnable onQuitAction) {

@@ -4,6 +4,7 @@ import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.framework.HtmlUtils;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
+import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.UrlConstants;
@@ -11,7 +12,9 @@ import games.strategy.triplea.settings.SettingsWindow;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Frame;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -33,6 +36,7 @@ public class MainMenu extends JPanel {
 
   private final JButton singleplayer;
   private final JButton multiplayer;
+  private final Map<Tool, JButton> tools = new EnumMap<>(Tool.class);
 
   public MainMenu(final HeadedServerSetupModel model, final Runnable quitAction) {
     super(new BorderLayout());
@@ -54,6 +58,28 @@ public class MainMenu extends JPanel {
                 HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.Multiplayer.Tltp")))
             .actionListener(model::showMultiplayer)
             .build();
+    tools.put(
+        Tool.MAPS,
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.DownloadMaps.Lbl"))
+            .actionListener(DownloadMapsWindow::showDownloadMapsWindow)
+            .build());
+    tools.put(
+        Tool.PREFERENCES,
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.EnginePreferences.Lbl"))
+            .toolTipText(I18n.text("startup.SetupPanelModel.btn.EnginePreferences.Tltp"))
+            .actionListener(c -> SettingsWindow.INSTANCE.open(frameOf(c)))
+            .build());
+    tools.put(
+        Tool.MAP_CREATOR,
+        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.MapCreatorTools.Lbl"))
+            .actionListener(
+                () -> {
+                  // opening it again would discard what was entered so far
+                  if (!isShowing(model.getPanel(), Tool.MAP_CREATOR)) {
+                    model.showTool(Tool.MAP_CREATOR, MapCreator.newPanel(), () -> {});
+                  }
+                })
+            .build());
     setBorder(
         BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 0, 1, UIManager.getColor("Separator.foreground")),
@@ -74,21 +100,20 @@ public class MainMenu extends JPanel {
   public void showCurrent(final SetupPanel screen) {
     final boolean local = screen instanceof LocalSetupPanel;
     singleplayer.setSelected(local);
-    multiplayer.setSelected(!local && !(screen instanceof MetaSetupPanel));
+    multiplayer.setSelected(
+        !local && !(screen instanceof ToolPanel) && !(screen instanceof MetaSetupPanel));
+    tools.forEach((tool, button) -> button.setSelected(isShowing(screen, tool)));
   }
 
-  private static List<JButton> buildSecondaryButtons(final Runnable quitAction) {
+  private static boolean isShowing(final SetupPanel screen, final Tool tool) {
+    return screen instanceof ToolPanel toolPanel && toolPanel.getTool() == tool;
+  }
+
+  private List<JButton> buildSecondaryButtons(final Runnable quitAction) {
     return List.of(
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.DownloadMaps.Lbl"))
-            .actionListener(DownloadMapsWindow::showDownloadMapsWindow)
-            .build(),
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.EnginePreferences.Lbl"))
-            .toolTipText(I18n.text("startup.SetupPanelModel.btn.EnginePreferences.Tltp"))
-            .actionListener(c -> SettingsWindow.INSTANCE.open(frameOf(c)))
-            .build(),
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.MapCreatorTools.Lbl"))
-            .actionListener(MapCreator::openMapCreatorWindow)
-            .build(),
+        tools.get(Tool.MAPS),
+        tools.get(Tool.PREFERENCES),
+        tools.get(Tool.MAP_CREATOR),
         new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.CheckForUpdates.Lbl"))
             .actionListener(c -> EngineVersionCheck.checkNow(frameOf(c)))
             .build(),
