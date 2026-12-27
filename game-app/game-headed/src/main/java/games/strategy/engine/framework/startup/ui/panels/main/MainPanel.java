@@ -1,10 +1,10 @@
 package games.strategy.engine.framework.startup.ui.panels.main;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 import games.strategy.engine.chat.ChatPanel;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
-import games.strategy.engine.framework.startup.ui.LaunchScreenStyle;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
@@ -22,7 +22,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -57,7 +56,6 @@ import org.triplea.swing.jpanel.JPanelBuilder;
 public class MainPanel extends JPanel {
   private static final long serialVersionUID = -5548760379892913464L;
   private static final Dimension initialSize = new Dimension(900, 780);
-  private static final float NAVIGATION_FONT_INCREASE = 4;
 
   /** Unscaled, like the divider size. */
   private static final int PLAYERS_MIN_WIDTH = 360;
@@ -184,12 +182,7 @@ public class MainPanel extends JPanel {
             .toolTip(I18n.text("startup.MainPanel.btn.Quit.Tltp"))
             .actionListener(quitAction)
             .build();
-    for (final JButton button : List.of(playButton, backButton, quitButton)) {
-      button.setText(button.getText().toUpperCase(Locale.ROOT));
-    }
-    LaunchScreenStyle.styleAsPrimary(playButton, NAVIGATION_FONT_INCREASE);
-    LaunchScreenStyle.styleAsMenuItem(backButton, NAVIGATION_FONT_INCREASE);
-    LaunchScreenStyle.styleAsMenuItem(quitButton, NAVIGATION_FONT_INCREASE);
+    playButton.putClientProperty(FlatClientProperties.STYLE_CLASS, "primary");
     startBlockedReason.setForeground(UIManager.getColor("Label.disabledForeground"));
     final JPanel navigation =
         new JPanelBuilder().add(playButton).add(backButton).add(quitButton).build();
@@ -204,13 +197,10 @@ public class MainPanel extends JPanel {
     buttonsPanel.add(navigation, new GridBagConstraintsBuilder(1, 0).build());
     buttonsPanel.add(
         startBlockedReasonBalance, new GridBagConstraintsBuilder(2, 0).weightX(1).build());
-    buttonsPanel.setBorder(
-        BorderFactory.createCompoundBorder(
-            SectionHeader.ruleAbove(), BorderFactory.createEmptyBorder(6, 0, 6, 0)));
+    buttonsPanel.setBorder(SectionHeader.ruleAbove());
     add(buttonsPanel, BorderLayout.SOUTH);
     setPreferredSize(initialSize);
     updatePlayButtonState();
-    LaunchScreenStyle.install(this);
   }
 
   public void loadSaveFile(final Path file) {
