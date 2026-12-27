@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.ui;
 
 import com.google.common.annotations.VisibleForTesting;
+import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import java.awt.Color;
 import java.awt.Container;
 import java.awt.Rectangle;
@@ -8,11 +9,13 @@ import java.util.regex.Pattern;
 import javax.swing.JEditorPane;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import javax.swing.text.Element;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.View;
 import javax.swing.text.ViewFactory;
 import javax.swing.text.html.HTML;
+import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.HTMLEditorKit;
 import javax.swing.text.html.ImageView;
 
@@ -23,6 +26,13 @@ public class GameNotesView extends JEditorPane {
       Pattern.compile(
           "(?<![-\\w])((?:width|height)\\s*:\\s*[\\d.]+)\\s*px\\b", Pattern.CASE_INSENSITIVE);
 
+  /** An HTML attribute or CSS property that sets a color, eg: 'bgcolor=', 'background-color:'. */
+  private static final Pattern OWN_COLOR =
+      Pattern.compile("(?:color|background)\\s*[=:]", Pattern.CASE_INSENSITIVE);
+
+  /** A browser's blue, dark enough for the grey tables that many notes use. */
+  private static final Color LINK_IN_COLORED_NOTES = new Color(0x0000CC);
+
   public GameNotesView() {
     setEditable(false);
     setEditorKit(new ScalingHtmlEditorKit());
@@ -30,17 +40,22 @@ public class GameNotesView extends JEditorPane {
     // Draw CSS lengths such as 'font-size' and 'margin' at 1px = 1 screen pixel; Swing's default is
     // 30% larger. This has no effect on 'width' and 'height', which 'setText' corrects.
     putClientProperty(JEditorPane.W3C_LENGTH_UNITS, Boolean.TRUE);
-    // If the foreground color isn't set, a dark theme may make the text color white, which will be
-    // unreadable if the html sets a light background color.
-    setForeground(Color.BLACK);
-    // If the background color isn't set, a dark theme may have a very dark window background, which
-    // will make it hard to read the black text against. Note: For some reason, some dark themes
-    // show the background as light gray even if white is set, but it doesn't actually look too bad.
-    setBackground(Color.WHITE);
   }
 
   @Override
   public void setText(String text) {
+    // Notes with colors of their own are written for a browser, so they need its black text on a
+    // white page: in the text color of a dark theme, eg a light table would be unreadable.
+    final boolean hasOwnColors = OWN_COLOR.matcher(text).find();
+    setForeground(hasOwnColors ? Color.BLACK : UIManager.getColor("EditorPane.foreground"));
+    setBackground(hasOwnColors ? Color.WHITE : UIManager.getColor("EditorPane.background"));
+    final Color link =
+        hasOwnColors ? LINK_IN_COLORED_NOTES : UIManager.getColor("Component.linkColor");
+    if (link != null) {
+      ((HTMLDocument) getDocument())
+          .getStyleSheet()
+          .addRule(String.format("a { color: %s }", LookAndFeel.convertColorToHex(link)));
+    }
     super.setText(removePixelUnitFromWidthAndHeight(text));
     // Scroll to the top of the notes screen when the text is updated.
     SwingUtilities.invokeLater(() -> scrollRectToVisible(new Rectangle()));

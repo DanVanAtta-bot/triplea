@@ -2,7 +2,9 @@ package games.strategy.engine.framework.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.awt.Color;
 import java.util.Optional;
+import javax.swing.UIManager;
 import javax.swing.text.View;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +34,33 @@ class GameNotesViewTest {
       }
     }
     return Optional.empty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "<table bgcolor=\"DADADA\"><tr><td>a</td></tr></table>",
+        "<div style=\"background-color: white\">a</div>",
+        "<font color=660000>a</font>"
+      })
+  void notesWithColorsOfTheirOwnGetTheWhitePageTheyWereWrittenFor(final String html) {
+    final GameNotesView notes = new GameNotesView();
+
+    notes.setText(html);
+
+    assertThat(notes.getBackground()).isEqualTo(Color.WHITE);
+    assertThat(notes.getForeground()).isEqualTo(Color.BLACK);
+  }
+
+  @Test
+  void plainNotesFollowTheTheme() {
+    final GameNotesView notes = new GameNotesView();
+    notes.setText("<font color=red>notes of the game chosen before</font>");
+
+    notes.setText("<h1>Colorful war</h1>");
+
+    assertThat(notes.getBackground()).isEqualTo(UIManager.getColor("EditorPane.background"));
+    assertThat(notes.getForeground()).isEqualTo(UIManager.getColor("EditorPane.foreground"));
   }
 
   @ParameterizedTest
