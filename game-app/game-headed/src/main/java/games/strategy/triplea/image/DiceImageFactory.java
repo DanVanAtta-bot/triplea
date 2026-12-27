@@ -80,6 +80,9 @@ public class DiceImageFactory {
     final int pipSize = 6;
     final Image canvas = Util.newImage(DIE_WIDTH, DIE_HEIGHT, true);
     final Graphics2D graphics = (Graphics2D) canvas.getGraphics();
+    // a face of its own keeps the pips readable on dark themes
+    graphics.setColor(Color.WHITE);
+    graphics.fillRoundRect(1, 1, DIE_WIDTH - 3, DIE_HEIGHT - 3, 5, 5);
     graphics.setColor(color);
     graphics.drawRoundRect(1, 1, DIE_WIDTH - 3, DIE_HEIGHT - 3, 5, 5);
     graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
