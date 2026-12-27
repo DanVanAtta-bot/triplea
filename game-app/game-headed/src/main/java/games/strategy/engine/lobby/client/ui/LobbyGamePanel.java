@@ -4,11 +4,9 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.framework.GameProcess;
 import games.strategy.engine.framework.I18n;
-import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.action.ShowPlayersAction;
 import games.strategy.net.NetworkVersion;
-import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -45,14 +43,17 @@ class LobbyGamePanel extends JPanel {
   private final LobbyGameTableModel gameTableModel;
   private final LobbyGameListingModel gameListingModel;
   private final LoginResult loginResult;
+  private final transient Runnable hostGame;
   private final JTable gameTable;
 
   LobbyGamePanel(
       final JFrame parent,
       final LoginResult loginResult,
       final LobbyGameTableModel lobbyGameTableModel,
-      final LobbyGameListingModel gameListingModel) {
+      final LobbyGameListingModel gameListingModel,
+      final Runnable hostGame) {
     this.parent = parent;
+    this.hostGame = hostGame;
     this.loginResult = loginResult;
     this.gameTableModel = lobbyGameTableModel;
     this.gameListingModel = gameListingModel;
@@ -203,7 +204,7 @@ class LobbyGamePanel extends JPanel {
     toolBar.setFloatable(false);
     add(toolBar, BorderLayout.SOUTH);
 
-    hostGameButton.addActionListener(e -> hostGame());
+    hostGameButton.addActionListener(e -> hostGame.run());
     joinGameButton.addActionListener(e -> joinGame());
   }
 
@@ -250,7 +251,7 @@ class LobbyGamePanel extends JPanel {
 
     List.of(
             SwingAction.of(I18n.text("lobby.LobbyGamePanel.joinGame"), this::joinGame),
-            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), this::hostGame),
+            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), hostGame::run),
             ShowPlayersAction.builder()
                 .parentWindow(parent)
                 .gameIdSelection(() -> game)
@@ -293,24 +294,6 @@ class LobbyGamePanel extends JPanel {
       return;
     }
     GameProcess.joinGame(description, loginResult.getUsername());
-  }
-
-  private void hostGame() {
-    final ServerOptions options =
-        new ServerOptions(
-            JOptionPane.getFrameForComponent(this), loginResult.getUsername(), 3300, true);
-    options.setLocationRelativeTo(JOptionPane.getFrameForComponent(this));
-    options.setNameEditable(false);
-    options.setVisible(true);
-    if (!options.getOkPressed()) {
-      return;
-    }
-    GameProcess.hostGame(
-        options.getPort(),
-        options.getName(),
-        options.getComments(),
-        options.getPassword(),
-        ClientSetting.lobbyUri.getValueOrThrow());
   }
 
   private void bootGame(final String gameId) {

@@ -15,6 +15,7 @@ import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
+import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.player.Player;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.TripleAPlayer;
@@ -30,15 +31,12 @@ import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import javax.swing.JOptionPane;
-import lombok.extern.slf4j.Slf4j;
 import org.triplea.domain.data.UserName;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.client.HeadedGameRunner;
-import org.triplea.java.Interruptibles;
 import org.triplea.sound.DefaultSoundChannel;
 import org.triplea.sound.SoundPath;
 import org.triplea.swing.EventThreadJOptionPane;
-import org.triplea.swing.SwingAction;
 import org.triplea.swing.SwingComponents;
 import org.triplea.util.LocalizeHtml;
 
@@ -46,7 +44,6 @@ import org.triplea.util.LocalizeHtml;
  * Headed and default implementation of {@link LaunchAction}. Ideally replaceable with any other
  * graphics framework.
  */
-@Slf4j
 public class HeadedLaunchAction implements LaunchAction {
 
   private final Component ui;
@@ -128,47 +125,27 @@ public class HeadedLaunchAction implements LaunchAction {
   @Override
   public Optional<ServerConnectionProps> getFallbackConnection(Runnable cancelAction) {
     final UserName userName = UserName.of(ClientSetting.playerName.getValueOrThrow());
-    final Interruptibles.Result<ServerOptions> optionsResult =
-        Interruptibles.awaitResult(
-            () ->
-                SwingAction.invokeAndWaitResult(
-                    () -> {
-                      final ServerOptions options =
-                          new ServerOptions(ui, userName, GameRunner.PORT, false);
-                      options.setLocationRelativeTo(ui);
-                      options.setVisible(true);
-                      options.dispose();
-                      if (!options.getOkPressed()) {
-                        return null;
-                      }
-                      final String name = options.getName();
-                      log.debug("Server playing as: " + name);
-                      ClientSetting.playerName.setValue(name);
-                      ClientSetting.flush();
-                      final int port = options.getPort();
-                      if (port >= 65_536 || port == 0) {
-                        JOptionPane.showMessageDialog(
-                            ui,
-                            I18n.text("setup.Common.invalidPort", port),
-                            I18n.text("common.error"),
-                            JOptionPane.ERROR_MESSAGE);
-                        return null;
-                      }
-                      return options;
-                    }));
-    if (!optionsResult.completed) {
-      throw new IllegalArgumentException("Error while gathering connection details");
-    }
-    if (optionsResult.result.isEmpty()) {
-      cancelAction.run();
-    }
-    return optionsResult.result.map(
-        options ->
-            ServerConnectionProps.builder()
-                .name(options.getName())
-                .port(options.getPort())
-                .password(options.getPassword())
-                .build());
+    final Optional<ServerConnectionProps> props =
+        MainFrame.ask(
+            answer ->
+                new ServerOptions(
+                    userName,
+                    GameRunner.PORT,
+                    false,
+                    options -> {
+                      answer.accept(
+                          ServerConnectionProps.builder()
+                              .name(options.getPlayerName())
+                              .port(options.getPort())
+                              .password(options.getPassword())
+                              .build());
+                      MainFrame.closeForm();
+                    },
+                    MainFrame::closeForm),
+            () -> {});
+    props.ifPresentOrElse(
+        options -> ClientSetting.playerName.setValueAndFlush(options.getName()), cancelAction);
+    return props;
   }
 
   @Override

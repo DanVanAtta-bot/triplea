@@ -22,7 +22,6 @@ import games.strategy.engine.framework.startup.ui.panels.main.game.selector.Game
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.PbemSetupPanel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.PbfSetupPanel;
 import games.strategy.engine.lobby.client.login.LobbyLogin;
-import games.strategy.engine.lobby.client.login.LoginMode;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
 import games.strategy.engine.lobby.client.ui.LobbyPanel;
@@ -35,11 +34,14 @@ import javax.swing.SwingUtilities;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.client.HeadedGameRunner;
+import org.triplea.java.concurrency.AsyncRunner;
 import org.triplea.swing.SwingComponents;
 
 /** This class provides a way to switch between different ISetupPanel displays. */
 @RequiredArgsConstructor
+@Slf4j
 public class HeadedServerSetupModel {
   @Getter protected final GameSelectorModel gameSelectorModel;
   @Getter protected SetupPanel panel = null;
@@ -124,20 +126,32 @@ public class HeadedServerSetupModel {
    */
   public void showClient() {
     Preconditions.checkState(!SwingUtilities.isEventDispatchThread());
+    final HeadedClientModelUi modelUi = new HeadedClientModelUi(ui, this::showSelectType);
     final ClientModel model =
         new ClientModel(
             gameSelectorModel,
-            new HeadedClientModelUi(ui, this::showSelectType),
+            modelUi,
             new HeadedLaunchAction(ui),
             HeadedGameRunner::showMainFrame,
             HeadedGameRunner::clientLeftGame,
             HeadedPlayerTypes.CLIENT_PLAYER);
-    if (model.createClientMessenger()) {
-      SwingUtilities.invokeLater(
-          () -> setGameTypePanel(new ClientSetupPanel(model), this::showMultiplayer));
-    } else {
+    modelUi.setOnPlayerLeft(model::cancel);
+    final boolean isConnected = model.createClientMessenger();
+    if (!isConnected && !modelUi.hasPlayerLeft()) {
       model.cancel();
     }
+    SwingUtilities.invokeLater(
+        () -> {
+          if (!isConnected) {
+            modelUi.closeForm();
+          } else if (modelUi.hasPlayerLeft()) {
+            AsyncRunner.runAsync(model::cancel)
+                .exceptionally(e -> log.warn("Could not leave the game", e));
+          } else {
+            modelUi.endForm();
+            setGameTypePanel(new ClientSetupPanel(model), this::showMultiplayer);
+          }
+        });
   }
 
   private void setGameTypePanel(final SetupPanel panel, @Nullable final Runnable backAction) {
@@ -160,16 +174,21 @@ public class HeadedServerSetupModel {
     Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
   }
 
-  /** Shows the lobby. A player who isn't in it logs in first; if they cancel, nothing happens. */
+  /** Shows the lobby, or first the login if the player isn't in it. */
   public void login() {
-    if (lobby == null) {
-      new LobbyLogin(ui)
-          .promptLogin(LoginMode.REGISTRATION_NOT_REQUIRED)
-          .ifPresent(loginResult -> lobby = newLobby(loginResult));
-    }
     if (lobby != null) {
       setGameTypePanel(lobby, null);
+      return;
     }
+    new LobbyLogin(
+            ui,
+            (form, onLeave) -> showTool(Tool.MULTIPLAYER, form, onLeave),
+            loginResult -> {
+              lobby = newLobby(loginResult);
+              setGameTypePanel(lobby, null);
+            },
+            this::showMultiplayer)
+        .start();
   }
 
   private LobbyPanel newLobby(final LoginResult loginResult) {

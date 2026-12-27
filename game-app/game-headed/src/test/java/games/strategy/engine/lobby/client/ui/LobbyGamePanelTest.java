@@ -98,7 +98,8 @@ final class LobbyGamePanelTest {
             mock(JFrame.class),
             LoginResult.builder().username(null).apiKey(null).moderator(true).build(),
             new LobbyGameTableModel(true, listingModel),
-            listingModel);
+            listingModel,
+            () -> {});
     final JTable table = (JTable) ((JScrollPane) panel.getComponent(0)).getViewport().getView();
     table.setRowSelectionInterval(0, 0);
     return panel.createMenuForSelectedGame();

@@ -3,14 +3,19 @@ package games.strategy.engine.lobby.client.ui;
 import games.strategy.engine.chat.ChatMessagePanel;
 import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
 import games.strategy.engine.chat.ChatPlayerPanel;
+import games.strategy.engine.framework.GameProcess;
+import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
+import games.strategy.engine.framework.startup.ui.ServerOptions;
+import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.menubar.LobbyMenu;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.List;
 import java.util.Optional;
 import javax.swing.BorderFactory;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JSplitPane;
 import javax.swing.SwingUtilities;
@@ -29,6 +34,7 @@ public class LobbyPanel extends MenuPanel {
   private final transient ReconnectOverlay reconnectOverlay;
   private final transient Runnable onLeft;
   private final ChatMessagePanel chatMessagePanel;
+  private final JSplitPane mainSplit;
   private boolean left;
 
   /**
@@ -86,7 +92,8 @@ public class LobbyPanel extends MenuPanel {
 
     final var tableModel = new LobbyGameTableModel(loginResult.isModerator(), gameListingModel);
     final LobbyGamePanel gamePanel =
-        new LobbyGamePanel(parent, loginResult, tableModel, gameListingModel);
+        new LobbyGamePanel(
+            parent, loginResult, tableModel, gameListingModel, this::showHostOptions);
 
     // small enough for the smallest main window; the split panes hand out the rest
     gamePanel.setPreferredSize(new Dimension(300, 100));
@@ -94,8 +101,7 @@ public class LobbyPanel extends MenuPanel {
     final JSplitPane leftSplit =
         new JSplitPane(JSplitPane.VERTICAL_SPLIT, gamePanel, chatMessagePanel);
     leftSplit.setResizeWeight(0.5);
-    final JSplitPane mainSplit =
-        new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftSplit, chatPlayers);
+    mainSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftSplit, chatPlayers);
     mainSplit.setResizeWeight(1);
     add(mainSplit, BorderLayout.CENTER);
   }
@@ -104,6 +110,33 @@ public class LobbyPanel extends MenuPanel {
   public void addNotify() {
     super.addNotify();
     SwingUtilities.invokeLater(chatMessagePanel::requestFocusInWindow);
+  }
+
+  private void showHostOptions() {
+    final ServerOptions form =
+        new ServerOptions(
+            lobbyModel.getLoginResult().getUsername(),
+            GameRunner.PORT,
+            true,
+            options -> {
+              GameProcess.hostGame(
+                  options.getPort(),
+                  options.getPlayerName(),
+                  options.getComments(),
+                  options.getPassword(),
+                  ClientSetting.lobbyUri.getValueOrThrow());
+              showContent(mainSplit);
+            },
+            () -> showContent(mainSplit));
+    form.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+    showContent(form);
+  }
+
+  private void showContent(final JComponent content) {
+    remove(((BorderLayout) getLayout()).getLayoutComponent(BorderLayout.CENTER));
+    add(content, BorderLayout.CENTER);
+    revalidate();
+    repaint();
   }
 
   private void leave() {

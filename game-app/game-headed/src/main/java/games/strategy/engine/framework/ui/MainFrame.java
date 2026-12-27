@@ -2,6 +2,7 @@ package games.strategy.engine.framework.ui;
 
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
+import games.strategy.engine.framework.startup.ui.FormPanel;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
 import games.strategy.engine.framework.startup.ui.panels.main.MainPanel;
@@ -23,8 +24,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -134,6 +137,33 @@ public class MainFrame {
   /** Shows a tool beside the main menu; {@code onLeave} runs once another screen replaces it. */
   public static void showTool(final Tool tool, final JComponent content, final Runnable onLeave) {
     instance.headedServerSetupModel.showTool(tool, content, onLeave);
+  }
+
+  /**
+   * Shows a form beside the main menu and waits for the answer. Not for the UI thread.
+   *
+   * @param newForm Creates the form, which passes the answer to the consumer.
+   * @param onLeave Runs once another screen takes the place of the form.
+   * @return Empty if the player leaves the form without an answer.
+   */
+  public static <T> Optional<T> ask(
+      final Function<Consumer<T>, FormPanel> newForm, final Runnable onLeave) {
+    final CompletableFuture<Optional<T>> answer = new CompletableFuture<>();
+    SwingUtilities.invokeLater(
+        () ->
+            showTool(
+                Tool.MULTIPLAYER,
+                newForm.apply(value -> answer.complete(Optional.of(value))),
+                () -> {
+                  onLeave.run();
+                  answer.complete(Optional.empty());
+                }));
+    return answer.join();
+  }
+
+  /** Goes back from a form of {@link #ask}. */
+  public static void closeForm() {
+    instance.headedServerSetupModel.showMultiplayer();
   }
 
   public static void addQuitAction(final Runnable onQuitAction) {

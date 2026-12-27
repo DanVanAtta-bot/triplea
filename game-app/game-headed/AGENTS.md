@@ -40,7 +40,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.auto.update`** — Startup update checks, orchestrated by `UpdateChecks`: engine version (`EngineVersionCheck`, also run by "Check for Updates" on the start screen), tutorial map presence (`TutorialMapCheck`), outdated downloaded maps (`UpdatedMapsCheck`). With `ClientSetting.useInstall4jUpdater` on, an installed copy updates itself: `EngineUpdater` runs the application 'Updater' in `build.install4j`. Otherwise players get the download page
 - **`games.strategy.engine.framework`** — `GameProcess` (external process launching), `ProcessRunnerUtil`, `HistorySynchronizer` (keeps a history-browsable `GameData` copy for the history panel)
 - **`games.strategy.engine.framework.map.download`** — `DownloadMapsWindow` (tabs for available/installed/out-of-date maps) with its model, table and progress panel; `MapDownloadController` — controls tutorial map download prompting (checks preference + user map folder). The download engine (`DownloadCoordinator`, `DownloadFile`) is in game-core
-- **`games.strategy.engine.lobby.client.login`** — Login flow (8 files, see [Login & Registration](#login--registration-lobbyclientlogin-8-files))
+- **`games.strategy.engine.lobby.client.login`** — Login flow (7 files, see [Login & Registration](#login--registration-lobbyclientlogin-7-files))
 - **`games.strategy.engine.lobby.client.ui`** — Lobby UI: `LobbyPanel`, `LobbyGamePanel`, `LobbyGameTableModel`
 - **`games.strategy.engine.lobby.client.ui.action`** — Player context-menu actions: `ShowPlayersAction`, moderator actions (`BanPlayerModeratorAction`, `DisconnectPlayerModeratorAction`, `MutePlayerAction`), `ActionConfirmation`/`ActionDuration`/`ActionDurationDialog` helpers
 - **`games.strategy.engine.lobby.client.ui.action.player.info`** — Player information popup with tabs: `PlayerAliasesTab`, `PlayerBansTab`, `PlayerGamesTab`, `PlayerInfoSummaryTextArea`
@@ -267,15 +267,14 @@ The AI debug menu's `AiPlayerDebugAction` interface and `AiPlayerDebugOption` st
 
 The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 
-### Login & Registration (`lobby/client/login/`, 8 files)
+### Login & Registration (`lobby/client/login/`, 7 files)
 
-- **`LobbyLogin`** — Orchestrates the full login flow (login, account creation, password recovery, forced password change)
-- **`LoginPanel`** — Login dialog with username/password fields, "Login Without An Account" (anonymous) checkbox, "Remember Password" option
+- **`LobbyLogin`** — Leads through the login flow (login, account creation, password recovery, forced password change); all but the last are `FormPanel` pages in the main window
+- **`LoginPanel`** — Login form with username/password fields, "Login Without An Account" (anonymous) checkbox, "Remember Password" option
 - **`CreateAccountPanel`** — New account registration (username, email, password with confirmation)
 - **`ForgotPasswordPanel`** — Password recovery (username + email)
 - **`ChangePasswordPanel`** — Forced password change after login with a temporary password
 - **`ChangeEmailPanel`** — Email update dialog
-- **`LoginMode`** — Enum: `REGISTRATION_REQUIRED` / `REGISTRATION_NOT_REQUIRED` (controls anonymous login availability)
 - **`LoginResult`** — Login response data: apiKey, username, anonymousLogin flag, moderator flag, passwordChangeRequired flag, optional loginMessage
 
 ### Game Browser (`lobby/client/ui/`, 3 files)
@@ -313,6 +312,7 @@ Setup panels in `games.strategy.engine.framework.startup.ui/`:
 - **`MainMenu`** — The main menu at the left of every launch screen; hidden while hosting or joining a network game
 - **`MetaSetupPanel`** — The empty welcome screen beside it
 - **`ToolPanel`** — Download Maps, Engine Preferences, Map Creator Tools, `UpdatePanel` or `UserGuidePanel` beside it; the first two open in a window of their own while the main window is hidden or shows a network game
+- **`FormPanel`** — Base of the forms shown there instead of in a dialog: the lobby login, `ServerOptions` (host a game) and `ClientOptions` (join by address). `MainFrame.ask` shows one and waits for the answer
 - **`LocalSetupPanel`** — Single-player game setup
 - **`ServerSetupPanel`** — Host a network game
 - **`ClientSetupPanel`** — Join a network game

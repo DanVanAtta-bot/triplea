@@ -1,73 +1,79 @@
 package games.strategy.engine.framework.startup.ui;
 
 import games.strategy.engine.framework.I18n;
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Component;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import javax.swing.BorderFactory;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import org.triplea.domain.data.UserName;
 import org.triplea.swing.IntTextField;
-import org.triplea.swing.SwingAction;
+import org.triplea.swing.JButtonBuilder;
 
-/** UI for choosing server options. */
-public class ServerOptions extends JDialog {
+/** The form for hosting a game. */
+public class ServerOptions extends FormPanel {
   private static final long serialVersionUID = -9074816386666798281L;
-  private JTextField nameField;
-  private IntTextField portField;
-  private JPasswordField passwordField;
-  private boolean okPressed;
-  private JCheckBox requirePasswordCheckBox;
-  private JTextField comment;
-  private final boolean showComment;
+  private final JTextField nameField = new JTextField(20);
+  private final IntTextField portField = new IntTextField(0, Integer.MAX_VALUE);
+  private final JCheckBox requirePasswordCheckBox = new JCheckBox();
+  private final JPasswordField passwordField = new JPasswordField(20);
+  private final JTextField comment = new JTextField(20);
 
+  /**
+   * @param isForLobby Whether the game is listed in the lobby: under the name of the login, which
+   *     can't be changed, and with a comment.
+   */
   public ServerOptions(
-      final Component owner,
       final UserName defaultName,
       final int defaultPort,
-      final boolean showComment) {
-    super(
-        owner == null ? null : JOptionPane.getFrameForComponent(owner),
-        I18n.text("setup.ServerOptions.title"),
-        true);
-    this.showComment = showComment;
-    initComponents();
-    layoutComponents();
-    setupActions();
+      final boolean isForLobby,
+      final Consumer<ServerOptions> onHost,
+      final Runnable onCancel) {
     nameField.setText(defaultName.getValue());
+    nameField.setEditable(!isForLobby);
+    portField.setColumns(7);
     portField.setValue(defaultPort);
-    setWidgetActivation();
-    pack();
-  }
+    requirePasswordCheckBox.addActionListener(
+        e -> passwordField.setEnabled(requirePasswordCheckBox.isSelected()));
+    passwordField.setEnabled(false);
 
-  public void setNameEditable(final boolean editable) {
-    nameField.setEditable(editable);
-  }
-
-  private void setupActions() {
-    requirePasswordCheckBox.addActionListener(e -> setWidgetActivation());
-  }
-
-  @Override
-  public String getName() {
-    // fixes crash by truncating names to 20 characters
-    final String s = nameField.getText().trim();
-    if (s.length() > 20) {
-      return s.substring(0, 20);
+    final JPanel fields = newFieldsPanel();
+    addField(fields, I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl"), nameField);
+    addField(fields, I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"), portField);
+    addField(fields, I18n.text("setup.ServerOptions.requirePassword"), requirePasswordCheckBox);
+    addField(fields, I18n.text("common.password.Lbl"), passwordField);
+    if (isForLobby) {
+      addField(fields, I18n.text("setup.ServerOptions.comments"), comment);
     }
-    return s;
+
+    final JButton hostButton =
+        new JButtonBuilder(I18n.text("lobby.LobbyGamePanel.hostGame"))
+            .actionListener(
+                () -> {
+                  if (isValidPort(getPort())) {
+                    onHost.accept(this);
+                  } else {
+                    showError(I18n.text("setup.Common.invalidPort", getPort()));
+                  }
+                })
+            .build();
+    final JButton cancelButton =
+        new JButtonBuilder(I18n.text("common.cancel")).actionListener(onCancel).build();
+    layoutForm(
+        I18n.text("lobby.LobbyGamePanel.hostGame"),
+        fields,
+        isForLobby ? comment : nameField,
+        List.of(hostButton, cancelButton));
   }
 
+  public String getPlayerName() {
+    return toPlayerName(nameField.getText());
+  }
+
+  @Nullable
   public char[] getPassword() {
     return !requirePasswordCheckBox.isSelected() || passwordField.getPassword().length == 0
         ? null
@@ -76,90 +82,6 @@ public class ServerOptions extends JDialog {
 
   public int getPort() {
     return portField.getValue();
-  }
-
-  private void initComponents() {
-    nameField = new JTextField(20);
-    portField = new IntTextField(0, Integer.MAX_VALUE);
-    portField.setColumns(7);
-    passwordField = new JPasswordField();
-    passwordField.setColumns(20);
-    comment = new JTextField();
-    comment.setColumns(20);
-  }
-
-  private void layoutComponents() {
-    final JPanel content = new JPanel(new BorderLayout());
-    content.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
-    setContentPane(content);
-    final JPanel title = new JPanel();
-    title.add(new JLabel(I18n.text("setup.ServerOptions.header")));
-    content.add(title, BorderLayout.NORTH);
-    final Insets labelSpacing = new Insets(3, 7, 0, 0);
-    final Insets fieldSpacing = new Insets(3, 5, 0, 7);
-    final GridBagConstraints labelConstraints = new GridBagConstraints();
-    labelConstraints.anchor = GridBagConstraints.WEST;
-    labelConstraints.gridx = 0;
-    labelConstraints.insets = labelSpacing;
-    final GridBagConstraints fieldConstraints = new GridBagConstraints();
-    fieldConstraints.anchor = GridBagConstraints.WEST;
-    fieldConstraints.gridx = 1;
-    fieldConstraints.insets = fieldSpacing;
-    requirePasswordCheckBox = new JCheckBox("");
-    final JLabel passwordRequiredLabel =
-        new JLabel(I18n.text("setup.ServerOptions.requirePassword"));
-    final JPanel fields = new JPanel();
-    final GridBagLayout layout = new GridBagLayout();
-    fields.setLayout(layout);
-    final JLabel nameLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl"));
-    final JLabel portLabel = new JLabel(I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"));
-    final JLabel passwordLabel = new JLabel(I18n.text("common.password.Lbl"));
-    final JLabel commentLabel = new JLabel(I18n.text("setup.ServerOptions.comments"));
-    layout.setConstraints(portLabel, labelConstraints);
-    layout.setConstraints(nameLabel, labelConstraints);
-    layout.setConstraints(passwordLabel, labelConstraints);
-    layout.setConstraints(portField, fieldConstraints);
-    layout.setConstraints(nameField, fieldConstraints);
-    layout.setConstraints(passwordField, fieldConstraints);
-    layout.setConstraints(requirePasswordCheckBox, fieldConstraints);
-    layout.setConstraints(passwordRequiredLabel, labelConstraints);
-    fields.add(nameLabel);
-    fields.add(nameField);
-    fields.add(portLabel);
-    fields.add(portField);
-    fields.add(passwordRequiredLabel);
-    fields.add(requirePasswordCheckBox);
-    fields.add(passwordLabel);
-    fields.add(passwordField);
-    if (showComment) {
-      layout.setConstraints(commentLabel, labelConstraints);
-      layout.setConstraints(comment, fieldConstraints);
-      fields.add(commentLabel);
-      fields.add(comment);
-    }
-    content.add(fields, BorderLayout.CENTER);
-    final JPanel buttons = new JPanel();
-    buttons.add(
-        new JButton(
-            SwingAction.of(
-                I18n.text("common.ok"),
-                e -> {
-                  setVisible(false);
-                  okPressed = true;
-                })));
-    buttons.add(new JButton(SwingAction.of(I18n.text("common.cancel"), e -> setVisible(false))));
-    content.add(buttons, BorderLayout.SOUTH);
-  }
-
-  public boolean getOkPressed() {
-    return okPressed;
-  }
-
-  private void setWidgetActivation() {
-    passwordField.setEnabled(requirePasswordCheckBox.isSelected());
-    final Color backGround =
-        passwordField.isEnabled() ? portField.getBackground() : getBackground();
-    passwordField.setBackground(backGround);
   }
 
   public String getComments() {

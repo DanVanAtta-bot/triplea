@@ -6,6 +6,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.ui.ClientOptions;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
+import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.framework.ui.background.WaitWindow;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Component;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.java.Interruptibles;
@@ -32,6 +34,14 @@ public class HeadedClientModelUi implements ClientModelUi {
   private final Runnable showSelectType;
   private final WaitWindow gameLoadingWindow;
 
+  /** The form stays up with a progress text until the connection is made or has failed. */
+  private volatile boolean isFormShown;
+
+  private volatile boolean hasPlayerLeft;
+
+  /** Runs if the player leaves the form, also while the connection is being made. */
+  @Setter private Runnable onPlayerLeft = () -> {};
+
   public HeadedClientModelUi(final Component parent, final Runnable showSelectType) {
     this.parent = parent;
     this.ui = JOptionPane.getFrameForComponent(parent);
@@ -48,29 +58,46 @@ public class HeadedClientModelUi implements ClientModelUi {
 
   @Override
   public Optional<ClientModel.ClientProps> promptForClientProps(final String defaultPlayerName) {
-    final Interruptibles.Result<ClientModel.ClientProps> result =
-        Interruptibles.awaitResult(
-            () ->
-                SwingAction.invokeAndWaitResult(
-                    () -> {
-                      final ClientOptions options =
-                          new ClientOptions(ui, defaultPlayerName, GameRunner.PORT, "127.0.0.1");
-                      options.setLocationRelativeTo(ui);
-                      options.setVisible(true);
-                      options.dispose();
-                      if (!options.getOkPressed()) {
-                        return null;
-                      }
-                      return ClientModel.ClientProps.builder()
-                          .host(options.getAddress())
-                          .name(options.getName())
-                          .port(options.getPort())
-                          .build();
-                    }));
-    if (!result.completed) {
-      throw new IllegalStateException("Error during component creation of ClientOptions.");
+    isFormShown = true;
+    return MainFrame.ask(
+        answer ->
+            new ClientOptions(
+                defaultPlayerName,
+                GameRunner.PORT,
+                "127.0.0.1",
+                options ->
+                    answer.accept(
+                        ClientModel.ClientProps.builder()
+                            .host(options.getAddress())
+                            .name(options.getPlayerName())
+                            .port(options.getPort())
+                            .build()),
+                MainFrame::closeForm),
+        () -> {
+          if (isFormShown) {
+            isFormShown = false;
+            hasPlayerLeft = true;
+            onPlayerLeft.run();
+          }
+        });
+  }
+
+  /** Whether the player left the form before there was a connection. */
+  public boolean hasPlayerLeft() {
+    return hasPlayerLeft;
+  }
+
+  /** Goes back from the form after a failed connection. */
+  public void closeForm() {
+    if (isFormShown) {
+      endForm();
+      MainFrame.closeForm();
     }
-    return result.result;
+  }
+
+  /** From here on, another screen in place of the form no longer means that the player left. */
+  public void endForm() {
+    isFormShown = false;
   }
 
   @Override
@@ -123,11 +150,17 @@ public class HeadedClientModelUi implements ClientModelUi {
 
   @Override
   public void showLoginFailed(final String message) {
+    if (hasPlayerLeft) {
+      return;
+    }
     EventThreadJOptionPane.showMessageDialog(ui, message);
   }
 
   @Override
   public void showConnectionError(final String errorMessage) {
+    if (hasPlayerLeft) {
+      return;
+    }
     SwingComponents.showError(
         parent,
         I18n.text("setup.ClientModel.cannotConnect.title"),

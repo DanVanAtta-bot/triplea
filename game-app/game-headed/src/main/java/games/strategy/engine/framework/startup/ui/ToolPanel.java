@@ -5,17 +5,18 @@ import java.util.List;
 import javax.swing.JComponent;
 import lombok.Getter;
 
-/** Shows a tool, eg the engine preferences, beside the {@link MainMenu}. */
+/** Shows a tool or a form, eg the engine preferences, beside the {@link MainMenu}. */
 public class ToolPanel extends MenuPanel {
   private static final long serialVersionUID = 8129347756102938475L;
 
-  /** The tools with a screen of their own, each opened by an entry of the main menu. */
+  /** The entry of the main menu that leads to the screen. */
   public enum Tool {
     MAPS,
     PREFERENCES,
     MAP_CREATOR,
     UPDATES,
-    USER_GUIDE
+    USER_GUIDE,
+    MULTIPLAYER
   }
 
   @Getter private final Tool tool;

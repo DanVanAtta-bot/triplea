@@ -122,7 +122,7 @@ public class MainMenu extends JPanel {
     multiplayer.setSelected(
         !local
             && !(screen instanceof LobbyPanel)
-            && !(screen instanceof ToolPanel)
+            && (!(screen instanceof ToolPanel) || isShowing(screen, Tool.MULTIPLAYER))
             && !(screen instanceof MetaSetupPanel));
     tools.forEach((tool, button) -> button.setSelected(isShowing(screen, tool)));
   }
