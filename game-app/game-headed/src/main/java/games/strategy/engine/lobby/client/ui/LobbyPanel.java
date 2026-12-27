@@ -12,7 +12,6 @@ import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.menubar.LobbyMenu;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.util.List;
 import java.util.Optional;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
@@ -41,7 +40,6 @@ public class LobbyPanel extends MenuPanel {
    * @param onLeft Runs once the player is no longer in the lobby.
    */
   public LobbyPanel(final JFrame parent, final LobbyModel lobbyModel, final Runnable onLeft) {
-    super(List.of(), List.of());
     this.lobbyModel = lobbyModel;
     this.onLeft = onLeft;
     setBorder(BorderFactory.createEmptyBorder());

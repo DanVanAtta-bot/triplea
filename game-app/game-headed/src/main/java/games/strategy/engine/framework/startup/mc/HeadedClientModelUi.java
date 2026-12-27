@@ -5,6 +5,7 @@ import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.startup.ui.ClientOptions;
+import games.strategy.engine.framework.startup.ui.ToolPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.framework.ui.background.WaitWindow;
@@ -60,6 +61,7 @@ public class HeadedClientModelUi implements ClientModelUi {
   public Optional<ClientModel.ClientProps> promptForClientProps(final String defaultPlayerName) {
     isFormShown = true;
     return MainFrame.ask(
+        ToolPanel.Tool.CONNECT,
         answer ->
             new ClientOptions(
                 defaultPlayerName,

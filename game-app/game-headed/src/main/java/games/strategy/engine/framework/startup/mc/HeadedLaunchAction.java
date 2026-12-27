@@ -14,6 +14,7 @@ import games.strategy.engine.framework.startup.WatcherThreadMessaging;
 import games.strategy.engine.framework.startup.launcher.LaunchAction;
 import games.strategy.engine.framework.startup.ui.PlayerTypes;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
+import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.player.Player;
@@ -127,6 +128,7 @@ public class HeadedLaunchAction implements LaunchAction {
     final UserName userName = UserName.of(ClientSetting.playerName.getValueOrThrow());
     final Optional<ServerConnectionProps> props =
         MainFrame.ask(
+            Tool.HOST,
             answer ->
                 new ServerOptions(
                     userName,

@@ -30,12 +30,12 @@ final class HeadedServerSetupModelTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void singleplayerStartsAfreshOnceMultiplayerWasShown() {
+  void singleplayerStartsAfreshOnceTheWelcomeScreenWasShown() {
     model.showLocal();
     final SetupPanel local = model.getPanel();
 
     model.showTool(Tool.PREFERENCES, new JPanel(), () -> {});
-    model.showMultiplayer();
+    model.showSelectType();
     assertThat(gameSelectorModel.countObservers()).as("the old screen is let go").isZero();
     model.showLocal();
 
@@ -49,7 +49,7 @@ final class HeadedServerSetupModelTest extends AbstractClientSettingTestCase {
     model.showTool(Tool.MAPS, new JPanel(), () -> left.add(Tool.MAPS));
     assertThat(left).isEmpty();
     model.showLocal();
-    model.showMultiplayer();
+    model.showSelectType();
 
     assertThat(left).containsExactly(Tool.MAPS);
   }

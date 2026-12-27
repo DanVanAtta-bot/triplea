@@ -6,6 +6,8 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
+import games.strategy.engine.framework.startup.ui.posted.game.pbem.PbemSetupPanel;
+import games.strategy.engine.framework.startup.ui.posted.game.pbf.PbfSetupPanel;
 import games.strategy.engine.framework.ui.UserGuidePanel;
 import games.strategy.engine.lobby.client.ui.LobbyPanel;
 import games.strategy.triplea.EngineImageLoader;
@@ -13,6 +15,8 @@ import games.strategy.triplea.settings.SettingsWindow;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Frame;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -22,49 +26,66 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import org.triplea.swing.JButtonBuilder;
+import org.triplea.swing.jpanel.GridBagConstraintsAnchor;
+import org.triplea.swing.jpanel.GridBagConstraintsBuilder;
+import org.triplea.swing.jpanel.GridBagConstraintsFill;
 import tools.map.making.ui.MapCreator;
 
 /**
- * The main menu: choose local or multiplayer play, or open a tool. It stays at the left of the
- * window on every launch screen, with the entry of the screen shown lit.
+ * The main menu: every way to play, then the tools. It stays at the left of the window on every
+ * launch screen, with the entry of the screen shown lit.
  */
 public class MainMenu extends JPanel {
   private static final long serialVersionUID = 5276031984417720356L;
 
-  private final transient HeadedServerSetupModel model;
-  private final JButton singleplayer;
-  private final JButton multiplayer;
-  private final JButton lobby;
+  private static final int PRIMARY_FONT_INCREASE = 10;
+  private static final int SECONDARY_FONT_INCREASE = 4;
+
+  private final JButton online;
+  private final JButton local;
+  private final JButton forum;
+  private final JButton email;
+  private final JButton host;
+  private final JButton connect;
   private final Map<Tool, JButton> tools = new EnumMap<>(Tool.class);
 
   public MainMenu(final HeadedServerSetupModel model, final Runnable quitAction) {
     super(new BorderLayout());
-    this.model = model;
-    singleplayer =
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.StartLocalGame.Lbl"))
-            .toolTipText(
-                HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.StartLocalGame.Tltp")))
-            .actionListener(
-                () -> {
-                  // showing it again would discard the players chosen so far
-                  if (!(model.getPanel() instanceof LocalSetupPanel)) {
-                    model.showLocal();
-                  }
-                })
-            .build();
-    multiplayer =
-        new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.Multiplayer.Lbl"))
-            .toolTipText(
-                HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.Multiplayer.Tltp")))
-            .actionListener(model::showMultiplayer)
-            .build();
-    lobby =
-        new JButtonBuilder(I18n.text("startup.MainMenu.btn.Lobby.Lbl"))
-            .actionListener(model::login)
-            .build();
+    online =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.PlayOnline.Lbl",
+            "startup.SetupPanelModel.btn.PlayOnline.Tltp",
+            model::login);
+    local =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.StartLocalGame.Lbl",
+            "startup.SetupPanelModel.btn.StartLocalGame.Tltp",
+            model::showLocal);
+    forum =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.PlayByForum.Lbl",
+            "startup.SetupPanelModel.btn.PlayByForum.Tltp",
+            model::showPbf);
+    email =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.PlayByEmail.Lbl",
+            "startup.SetupPanelModel.btn.PlayByEmail.Tltp",
+            model::showPbem);
+    host =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.HostNetworkGame.Lbl",
+            "startup.SetupPanelModel.btn.PlayOnline.HostNetworkGame.Tltp",
+            () -> new Thread(model::showServer).start());
+    connect =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.ConnectToNetworkedGame.Lbl",
+            "startup.SetupPanelModel.btn.PlayOnline.ConnectToNetworkedGame.Tltp",
+            () -> new Thread(model::showClient).start());
     tools.put(
         Tool.MAPS,
         new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.DownloadMaps.Lbl"))
@@ -107,23 +128,74 @@ public class MainMenu extends JPanel {
     logo.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.INDENT, 24, 0));
     logo.setHorizontalAlignment(SwingConstants.LEADING);
     add(logo, BorderLayout.NORTH);
-    add(
-        MenuPanel.newEntryColumn(
-            List.of(singleplayer, multiplayer, lobby), buildSecondaryButtons(quitAction)),
-        BorderLayout.CENTER);
+    // low windows can't hold all entries
+    final JScrollPane entries =
+        new JScrollPane(
+            newEntryColumn(
+                List.of(online, local),
+                List.of(forum, email, host, connect),
+                newToolButtons(quitAction)),
+            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+    entries.setBorder(null);
+    entries.getVerticalScrollBar().setUnitIncrement(16);
+    add(entries, BorderLayout.CENTER);
+  }
+
+  private static JButton newWayToPlay(
+      final String label, final String toolTip, final Runnable action) {
+    final JButton button =
+        new JButtonBuilder(I18n.text(label))
+            .toolTipText(HtmlUtils.getHtml(I18n.text(toolTip)))
+            .build();
+    button.addActionListener(
+        e -> {
+          // showing the screen again would discard what was entered so far
+          if (!button.isSelected()) {
+            action.run();
+          }
+        });
+    return button;
+  }
+
+  /** Lays out the entries of {@code primary} as large text, then the smaller other groups. */
+  private static JPanel newEntryColumn(
+      final List<JButton> primary, final List<JButton> secondary, final List<JButton> tools) {
+    final JPanel entries = new JPanel(new GridBagLayout());
+    addEntries(entries, primary, PRIMARY_FONT_INCREASE, 0);
+    addEntries(entries, secondary, SECONDARY_FONT_INCREASE, 0);
+    addEntries(entries, tools, SECONDARY_FONT_INCREASE, 24);
+    final JPanel column = new JPanel(new BorderLayout());
+    column.add(entries, BorderLayout.NORTH);
+    return column;
+  }
+
+  private static void addEntries(
+      final JPanel entries,
+      final List<JButton> buttons,
+      final int fontIncrease,
+      final int spaceAbove) {
+    for (final JButton button : buttons) {
+      LaunchScreenStyle.styleAsMenuItem(button, fontIncrease);
+      entries.add(
+          button,
+          new GridBagConstraintsBuilder(0, entries.getComponentCount())
+              .anchor(GridBagConstraintsAnchor.WEST)
+              .weightX(1)
+              .fill(GridBagConstraintsFill.HORIZONTAL)
+              .insets(new Insets(button == buttons.getFirst() ? spaceAbove : 0, 0, 0, 0))
+              .build());
+    }
   }
 
   /** Lights the entry that leads to the screen, none on the welcome screen. */
   public void showCurrent(final SetupPanel screen) {
-    final boolean local = screen instanceof LocalSetupPanel;
-    singleplayer.setSelected(local);
-    lobby.setVisible(model.isInLobby());
-    lobby.setSelected(screen instanceof LobbyPanel);
-    multiplayer.setSelected(
-        !local
-            && !(screen instanceof LobbyPanel)
-            && (!(screen instanceof ToolPanel) || isShowing(screen, Tool.MULTIPLAYER))
-            && !(screen instanceof MetaSetupPanel));
+    online.setSelected(screen instanceof LobbyPanel || isShowing(screen, Tool.LOGIN));
+    local.setSelected(screen instanceof LocalSetupPanel);
+    forum.setSelected(screen instanceof PbfSetupPanel);
+    email.setSelected(screen instanceof PbemSetupPanel);
+    host.setSelected(isShowing(screen, Tool.HOST));
+    connect.setSelected(isShowing(screen, Tool.CONNECT));
     tools.forEach((tool, button) -> button.setSelected(isShowing(screen, tool)));
   }
 
@@ -131,7 +203,7 @@ public class MainMenu extends JPanel {
     return screen instanceof ToolPanel toolPanel && toolPanel.getTool() == tool;
   }
 
-  private List<JButton> buildSecondaryButtons(final Runnable quitAction) {
+  private List<JButton> newToolButtons(final Runnable quitAction) {
     return List.of(
         tools.get(Tool.MAPS),
         tools.get(Tool.PREFERENCES),

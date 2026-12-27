@@ -13,7 +13,6 @@ import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.engine.framework.startup.ui.ClientSetupPanel;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MetaSetupPanel;
-import games.strategy.engine.framework.startup.ui.MultiplayerMenuPanel;
 import games.strategy.engine.framework.startup.ui.ServerSetupPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.ToolPanel;
@@ -62,10 +61,6 @@ public class HeadedServerSetupModel {
     setGameTypePanel(new MetaSetupPanel(), null);
   }
 
-  public void showMultiplayer() {
-    setGameTypePanel(new MultiplayerMenuPanel(this), this::showSelectType);
-  }
-
   public void showLocal() {
     setGameTypePanel(
         localPanelAside == null ? new LocalSetupPanel(gameSelectorModel) : localPanelAside,
@@ -73,11 +68,11 @@ public class HeadedServerSetupModel {
   }
 
   public void showPbf() {
-    setGameTypePanel(new PbfSetupPanel(gameSelectorModel), this::showMultiplayer);
+    setGameTypePanel(new PbfSetupPanel(gameSelectorModel), this::showSelectType);
   }
 
   public void showPbem() {
-    setGameTypePanel(new PbemSetupPanel(gameSelectorModel), this::showMultiplayer);
+    setGameTypePanel(new PbemSetupPanel(gameSelectorModel), this::showSelectType);
   }
 
   /** Whether a tool can take the place of the current screen without ending a network game. */
@@ -117,7 +112,7 @@ public class HeadedServerSetupModel {
     SwingUtilities.invokeLater(
         () ->
             setGameTypePanel(
-                new ServerSetupPanel(serverModel, gameSelectorModel), this::showMultiplayer));
+                new ServerSetupPanel(serverModel, gameSelectorModel), this::showSelectType));
   }
 
   /**
@@ -149,7 +144,7 @@ public class HeadedServerSetupModel {
                 .exceptionally(e -> log.warn("Could not leave the game", e));
           } else {
             modelUi.endForm();
-            setGameTypePanel(new ClientSetupPanel(model), this::showMultiplayer);
+            setGameTypePanel(new ClientSetupPanel(model), this::showSelectType);
           }
         });
   }
@@ -182,12 +177,12 @@ public class HeadedServerSetupModel {
     }
     new LobbyLogin(
             ui,
-            (form, onLeave) -> showTool(Tool.MULTIPLAYER, form, onLeave),
+            (form, onLeave) -> showTool(Tool.LOGIN, form, onLeave),
             loginResult -> {
               lobby = newLobby(loginResult);
               setGameTypePanel(lobby, null);
             },
-            this::showMultiplayer)
+            this::showSelectType)
         .start();
   }
 
@@ -206,7 +201,7 @@ public class HeadedServerSetupModel {
     final boolean lobbyIsShown = panel == lobby;
     lobby = null;
     if (lobbyIsShown) {
-      showMultiplayer();
+      showSelectType();
     } else {
       // the main menu no longer leads to the lobby
       Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));

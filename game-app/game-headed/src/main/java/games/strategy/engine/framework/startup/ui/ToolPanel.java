@@ -1,7 +1,6 @@
 package games.strategy.engine.framework.startup.ui;
 
 import java.awt.BorderLayout;
-import java.util.List;
 import javax.swing.JComponent;
 import lombok.Getter;
 
@@ -16,7 +15,9 @@ public class ToolPanel extends MenuPanel {
     MAP_CREATOR,
     UPDATES,
     USER_GUIDE,
-    MULTIPLAYER
+    LOGIN,
+    HOST,
+    CONNECT
   }
 
   @Getter private final Tool tool;
@@ -26,7 +27,6 @@ public class ToolPanel extends MenuPanel {
    * @param onLeave Runs when another screen takes this one's place.
    */
   public ToolPanel(final Tool tool, final JComponent content, final Runnable onLeave) {
-    super(List.of(), List.of());
     this.tool = tool;
     this.onLeave = onLeave;
     add(content, BorderLayout.CENTER);

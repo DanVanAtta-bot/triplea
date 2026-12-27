@@ -147,12 +147,12 @@ public class MainFrame {
    * @return Empty if the player leaves the form without an answer.
    */
   public static <T> Optional<T> ask(
-      final Function<Consumer<T>, FormPanel> newForm, final Runnable onLeave) {
+      final Tool tool, final Function<Consumer<T>, FormPanel> newForm, final Runnable onLeave) {
     final CompletableFuture<Optional<T>> answer = new CompletableFuture<>();
     SwingUtilities.invokeLater(
         () ->
             showTool(
-                Tool.MULTIPLAYER,
+                tool,
                 newForm.apply(value -> answer.complete(Optional.of(value))),
                 () -> {
                   onLeave.run();
@@ -163,7 +163,7 @@ public class MainFrame {
 
   /** Goes back from a form of {@link #ask}. */
   public static void closeForm() {
-    instance.headedServerSetupModel.showMultiplayer();
+    instance.headedServerSetupModel.showSelectType();
   }
 
   public static void addQuitAction(final Runnable onQuitAction) {
