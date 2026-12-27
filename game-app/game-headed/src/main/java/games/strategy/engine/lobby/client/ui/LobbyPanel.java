@@ -3,9 +3,10 @@ package games.strategy.engine.lobby.client.ui;
 import games.strategy.engine.chat.ChatMessagePanel;
 import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
 import games.strategy.engine.chat.ChatPlayerPanel;
-import games.strategy.engine.framework.GameProcess;
 import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.startup.mc.ClientModel.ClientProps;
+import games.strategy.engine.framework.startup.mc.ServerConnectionProps;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.triplea.settings.ClientSetting;
@@ -13,6 +14,7 @@ import games.strategy.triplea.ui.menubar.LobbyMenu;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.Optional;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
@@ -31,15 +33,25 @@ public class LobbyPanel extends MenuPanel {
 
   private final transient LobbyModel lobbyModel;
   private final transient ReconnectOverlay reconnectOverlay;
+  private final transient Consumer<ServerConnectionProps> hostGame;
   private final transient Runnable onLeft;
+  private final LobbyGamePanel gamePanel;
   private final ChatMessagePanel chatMessagePanel;
   private final JSplitPane mainSplit;
   private boolean left;
 
   /**
+   * @param hostGame Hosts a game that this lobby lists.
+   * @param joinGame Joins the game of a host.
    * @param onLeft Runs once the player is no longer in the lobby.
    */
-  public LobbyPanel(final JFrame parent, final LobbyModel lobbyModel, final Runnable onLeft) {
+  public LobbyPanel(
+      final JFrame parent,
+      final LobbyModel lobbyModel,
+      final Consumer<ServerConnectionProps> hostGame,
+      final Consumer<ClientProps> joinGame,
+      final Runnable onLeft) {
+    this.hostGame = hostGame;
     this.lobbyModel = lobbyModel;
     this.onLeft = onLeft;
     setBorder(BorderFactory.createEmptyBorder());
@@ -89,9 +101,9 @@ public class LobbyPanel extends MenuPanel {
             LobbyPlayerActions.buildFor(parent, loginResult, clickedChatter, connection));
 
     final var tableModel = new LobbyGameTableModel(loginResult.isModerator(), gameListingModel);
-    final LobbyGamePanel gamePanel =
+    gamePanel =
         new LobbyGamePanel(
-            parent, loginResult, tableModel, gameListingModel, this::showHostOptions);
+            parent, loginResult, tableModel, gameListingModel, this::showHostOptions, joinGame);
 
     // small enough for the smallest main window; the split panes hand out the rest
     gamePanel.setPreferredSize(new Dimension(300, 100));
@@ -110,6 +122,11 @@ public class LobbyPanel extends MenuPanel {
     SwingUtilities.invokeLater(chatMessagePanel::requestFocusInWindow);
   }
 
+  /** A player is in one game at a time, so a game must be left before the next one. */
+  public void setGameState(final boolean isConnecting, final boolean isInGame) {
+    gamePanel.setGameState(isConnecting, isInGame);
+  }
+
   private void showHostOptions() {
     final ServerOptions form =
         new ServerOptions(
@@ -117,13 +134,15 @@ public class LobbyPanel extends MenuPanel {
             GameRunner.PORT,
             true,
             options -> {
-              GameProcess.hostGame(
-                  options.getPort(),
-                  options.getPlayerName(),
-                  options.getComments(),
-                  options.getPassword(),
-                  ClientSetting.lobbyUri.getValueOrThrow());
               showContent(mainSplit);
+              hostGame.accept(
+                  ServerConnectionProps.builder()
+                      .name(options.getPlayerName())
+                      .port(options.getPort())
+                      .password(options.getPassword())
+                      .lobbyUri(ClientSetting.lobbyUri.getValueOrThrow())
+                      .comments(options.getComments())
+                      .build());
             },
             () -> showContent(mainSplit));
     form.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));

@@ -16,10 +16,7 @@ import games.strategy.engine.framework.startup.ui.posted.game.DiceServerEditor;
 import games.strategy.engine.random.PbemDiceRoller;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
-import java.awt.Dialog;
-import java.awt.Dimension;
 import java.awt.GridBagLayout;
-import java.awt.Window;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,11 +25,7 @@ import java.util.Observable;
 import java.util.Observer;
 import java.util.Optional;
 import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.SwingUtilities;
 import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingAction;
 import org.triplea.swing.jpanel.GridBagConstraintsAnchor;
@@ -52,8 +45,6 @@ public class PbemSetupPanel extends SetupPanel implements Observer {
   private final EmailSenderEditor emailSenderEditor;
   private final List<PlayerSelectorRow> playerTypes = new ArrayList<>();
   private final JPanel localPlayerPanel = new JPanel();
-  private final JButton localPlayerSelection =
-      new JButton(I18n.text("startup.SetupPanel.btn.PlayerSelection.Lbl"));
 
   /**
    * Creates a new instance.
@@ -65,38 +56,24 @@ public class PbemSetupPanel extends SetupPanel implements Observer {
     gameSelectorModel = model;
     diceServerEditor = new DiceServerEditor(this::fireListener);
     emailSenderEditor = new EmailSenderEditor(this::fireListener);
-    createComponents();
     layoutComponents();
     setupListeners();
     loadAll();
-  }
-
-  private void createComponents() {
-    final JScrollPane scrollPane = new JScrollPane(localPlayerPanel);
-    localPlayerPanel.addHierarchyListener(
-        e -> {
-          final Window window = SwingUtilities.getWindowAncestor(localPlayerPanel);
-          if (window instanceof Dialog) {
-            final Dialog dialog = (Dialog) window;
-            if (!dialog.isResizable()) {
-              dialog.setResizable(true);
-              dialog.setMinimumSize(new Dimension(700, 700));
-            }
-          }
-        });
-    localPlayerSelection.addActionListener(
-        e ->
-            JOptionPane.showMessageDialog(
-                PbemSetupPanel.this,
-                scrollPane,
-                I18n.text("startup.SetupPanel.PlayerSelection.Dialog.Title"),
-                JOptionPane.PLAIN_MESSAGE));
   }
 
   private void layoutComponents() {
     removeAll();
     setLayout(new GridBagLayout());
     int row = 0;
+    layoutPlayerComponents(localPlayerPanel, playerTypes, gameSelectorModel.getGameData());
+    add(
+        localPlayerPanel,
+        new GridBagConstraintsBuilder(0, row++)
+            .weightX(1.0)
+            .anchor(GridBagConstraintsAnchor.NORTHWEST)
+            .fill(GridBagConstraintsFill.HORIZONTAL)
+            .insets(0, 0, 16, 0)
+            .build());
     add(
         diceServerEditor,
         new GridBagConstraintsBuilder(0, row++)
@@ -125,14 +102,6 @@ public class PbemSetupPanel extends SetupPanel implements Observer {
             .insets(0, 0, 16, 0)
             .build());
 
-    add(
-        SectionHeader.create(I18n.text("startup.SetupPanel.players.Lbl"), localPlayerSelection),
-        new GridBagConstraintsBuilder(0, row++)
-            .weightX(1.0)
-            .anchor(GridBagConstraintsAnchor.NORTHWEST)
-            .fill(GridBagConstraintsFill.HORIZONTAL)
-            .insets(0, 0, 0, 0)
-            .build());
     // pushes the sections to the top
     add(
         new JPanel(),
@@ -140,7 +109,6 @@ public class PbemSetupPanel extends SetupPanel implements Observer {
             .weightY(1.0)
             .fill(GridBagConstraintsFill.BOTH)
             .build());
-    layoutPlayerComponents(localPlayerPanel, playerTypes, gameSelectorModel.getGameData());
   }
 
   @Override

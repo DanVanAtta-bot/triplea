@@ -16,293 +16,47 @@ import games.strategy.engine.lobby.client.ui.action.EditGameCommentAction;
 import games.strategy.engine.lobby.client.ui.action.RemoveGameFromLobbyAction;
 import games.strategy.net.IServerMessenger;
 import java.awt.BorderLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.Toolkit;
-import java.awt.datatransfer.StringSelection;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.annotation.Nullable;
 import javax.swing.Action;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextField;
-import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
-import lombok.Getter;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.startup.SetupModel;
 import org.triplea.java.collections.CollectionUtils;
-import org.triplea.swing.JButtonBuilder;
-import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingComponents;
 import org.triplea.thread.EventThreadChecks;
 
-/**
- * Setup panel displayed for hosting a non-lobby network game (using host option from main panel).
- */
+/** The host's setup screen of a network game, also of one that the lobby lists. */
 public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener {
   private static final long serialVersionUID = -2849872641665561807L;
   private final ServerModel model;
-  private JTextField portField;
-  private JTextField addressField;
-  private JTextField nameField;
-  private List<PlayerRow> playerRows = new ArrayList<>();
   private final GameSelectorModel gameSelectorModel;
-  private JPanel infoPanel;
-  private JPanel networkPanel;
+  private final NetworkPlayerTable table = new NetworkPlayerTable();
+  private final Map<NetworkPlayerTable.Row, JComboBox<PlayerTypes.Type>> types =
+      new LinkedHashMap<>();
 
   public ServerSetupPanel(final ServerModel model, final GameSelectorModel gameSelectorModel) {
     this.model = model;
     this.gameSelectorModel = gameSelectorModel;
     this.model.setRemoteModelListener(this);
 
-    createComponents();
-    layoutComponents();
-    internalPlayerListChanged();
-  }
-
-  private void createComponents() {
     final IServerMessenger messenger = model.getMessenger();
-    portField = newReadOnlyValue("" + messenger.getHostingAddress().getPort());
-    addressField = newReadOnlyValue(messenger.getHostingAddress().getAddress().getHostAddress());
-    nameField = newReadOnlyValue(messenger.getLocalNode().getName());
-    infoPanel = new JPanel();
-    networkPanel = new JPanel();
-  }
-
-  /** A value the user can select and copy but not edit, so it is drawn as text, not as a field. */
-  private static JTextField newReadOnlyValue(final String text) {
-    final JTextField field = new JTextField(text);
-    field.setEditable(false);
-    field.setBorder(null);
-    field.setOpaque(false);
-    return field;
-  }
-
-  private void layoutComponents() {
     setLayout(new BorderLayout());
-    infoPanel.setLayout(new GridBagLayout());
-    infoPanel.add(
-        SectionHeader.create(I18n.text("startup.ServerSetupPanel.connection.Lbl")),
-        new GridBagConstraints(
-            0,
-            0,
-            GridBagConstraints.REMAINDER,
-            1,
-            1.0,
-            0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.HORIZONTAL,
-            new Insets(0, 0, 4, 0),
-            0,
-            0));
-    final JButton copyAddress =
-        new JButtonBuilder()
-            .title(I18n.text("startup.ServerSetupPanel.btn.Copy.Lbl"))
-            .toolTip(I18n.text("startup.ServerSetupPanel.btn.Copy.Tltp"))
-            .actionListener(
-                () ->
-                    Toolkit.getDefaultToolkit()
-                        .getSystemClipboard()
-                        .setContents(
-                            new StringSelection(addressField.getText() + ":" + portField.getText()),
-                            null))
-            .build();
-    addInfoRow(1, I18n.text("startup.ServerSetupPanel.infoPanel.Name.Lbl"), nameField, null);
-    addInfoRow(
-        2, I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl"), addressField, copyAddress);
-    addInfoRow(3, I18n.text("startup.ServerSetupPanel.infoPanel.Port.Lbl"), portField, null);
-    add(infoPanel, BorderLayout.NORTH);
-  }
-
-  private void addInfoRow(
-      final int row,
-      final String label,
-      final JTextField value,
-      @Nullable final JComponent action) {
-    infoPanel.add(
-        new JLabel(label),
-        new GridBagConstraints(
-            0,
-            row,
-            1,
-            1,
-            0,
-            0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.NONE,
-            new Insets(4, 0, 0, 12),
-            0,
-            0));
-    infoPanel.add(
-        value,
-        new GridBagConstraints(
-            1,
-            row,
-            1,
-            1,
-            0,
-            0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.NONE,
-            new Insets(4, 0, 0, 8),
-            0,
-            0));
-    if (action != null) {
-      infoPanel.add(
-          action,
-          new GridBagConstraints(
-              2,
-              row,
-              1,
-              1,
-              0,
-              0,
-              GridBagConstraints.WEST,
-              GridBagConstraints.NONE,
-              new Insets(4, 0, 0, 0),
-              0,
-              0));
-    }
-  }
-
-  private void layoutPlayers() {
-    final JPanel players = new JPanel();
-    final GridBagLayout layout = new GridBagLayout();
-    players.setLayout(layout);
-    final Insets spacing = new Insets(3, 0, 0, 16);
-    int gridx = 0;
-    final boolean playersAllowedToBeDisabled =
-        !model.getPlayersAllowedToBeDisabled().isEmpty()
-            || model.getPlayersEnabledListing().containsValue(Boolean.FALSE);
-    final GridBagConstraints enabledPlayerConstraints = new GridBagConstraints();
-    if (playersAllowedToBeDisabled) {
-      enabledPlayerConstraints.anchor = GridBagConstraints.WEST;
-      enabledPlayerConstraints.gridx = gridx++;
-      enabledPlayerConstraints.insets = new Insets(3, 0, 0, 8);
-    }
-    final GridBagConstraints nameConstraints = new GridBagConstraints();
-    nameConstraints.anchor = GridBagConstraints.WEST;
-    nameConstraints.gridx = gridx++;
-    nameConstraints.insets = spacing;
-    final GridBagConstraints playerConstraints = new GridBagConstraints();
-    playerConstraints.anchor = GridBagConstraints.WEST;
-    playerConstraints.gridx = gridx++;
-    playerConstraints.insets = spacing;
-    final GridBagConstraints localConstraints = new GridBagConstraints();
-    localConstraints.anchor = GridBagConstraints.WEST;
-    localConstraints.gridx = gridx++;
-    localConstraints.insets = spacing;
-    final GridBagConstraints typeConstraints = new GridBagConstraints();
-    typeConstraints.anchor = GridBagConstraints.WEST;
-    typeConstraints.gridx = gridx++;
-    typeConstraints.insets = spacing;
-    final GridBagConstraints allianceConstraints = new GridBagConstraints();
-    allianceConstraints.anchor = GridBagConstraints.WEST;
-    allianceConstraints.gridx = gridx;
-    allianceConstraints.insets = spacing;
-    players.add(
-        SectionHeader.create(I18n.text("startup.SetupPanel.players.Lbl")),
-        new GridBagConstraints(
-            0,
-            0,
-            GridBagConstraints.REMAINDER,
-            1,
-            0,
-            0,
-            GridBagConstraints.WEST,
-            GridBagConstraints.HORIZONTAL,
-            new Insets(16, 0, 4, 0),
-            0,
-            0));
-    // an empty last column takes the spare width, keeping the player rows at the left edge
-    final JPanel filler = new JPanel();
-    final GridBagConstraints fillerConstraints = new GridBagConstraints();
-    fillerConstraints.gridx = gridx + 1;
-    fillerConstraints.gridy = 1;
-    fillerConstraints.weightx = 1;
-    layout.setConstraints(filler, fillerConstraints);
-    players.add(filler);
-    if (playersAllowedToBeDisabled) {
-      final JLabel enableLabel = columnHeading(I18n.text("startup.SetupPanel.enable.Lbl"));
-      layout.setConstraints(enableLabel, enabledPlayerConstraints);
-      players.add(enableLabel);
-    }
-    final JLabel nameLabel = columnHeading(I18n.text("common.name"));
-    layout.setConstraints(nameLabel, nameConstraints);
-    players.add(nameLabel);
-    final JLabel playedByLabel = columnHeading(I18n.text("startup.SetupPanel.player.Lbl"));
-    layout.setConstraints(playedByLabel, playerConstraints);
-    players.add(playedByLabel);
-    final JLabel localLabel = columnHeading(I18n.text("startup.SetupPanel.local.Lbl"));
-    layout.setConstraints(localLabel, localConstraints);
-    players.add(localLabel);
-    final JLabel typeLabel = columnHeading(I18n.text("startup.SetupPanel.type.Lbl"));
-    layout.setConstraints(typeLabel, typeConstraints);
-    players.add(typeLabel);
-    final JLabel allianceLabel = columnHeading(I18n.text("startup.SetupPanel.alliance.Lbl"));
-    layout.setConstraints(allianceLabel, allianceConstraints);
-    players.add(allianceLabel);
-    if (playerRows.isEmpty()) {
-      final JLabel noPlayers = new JLabel(I18n.text("startup.SetupPanel.noPlayers.Lbl"));
-      layout.setConstraints(noPlayers, nameConstraints);
-      players.add(noPlayers);
-    }
-    for (final PlayerRow row : playerRows) {
-      if (playersAllowedToBeDisabled) {
-        layout.setConstraints(row.getEnabledPlayer(), enabledPlayerConstraints);
-        players.add(row.getEnabledPlayer());
-      }
-      layout.setConstraints(row.getName(), nameConstraints);
-      players.add(row.getName());
-      layout.setConstraints(row.getPlayer(), playerConstraints);
-      players.add(row.getPlayer());
-      layout.setConstraints(row.getLocal(), localConstraints);
-      players.add(row.getLocal());
-      layout.setConstraints(row.getType(), typeConstraints);
-      players.add(row.getType());
-      layout.setConstraints(row.getAlliance(), allianceConstraints);
-      players.add(row.getAlliance());
-      row.getAlliance().addActionListener(e -> allianceRowButtonFired(row));
-    }
-    removeAll();
-    add(infoPanel, BorderLayout.NORTH);
-    final JScrollPane scroll =
-        new JScrollPane(
-            players,
-            ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
-            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-    scroll.setBorder(null);
-    scroll.setViewportBorder(null);
-    add(scroll, BorderLayout.CENTER);
-    add(networkPanel, BorderLayout.SOUTH);
-    invalidate();
-    validate();
-  }
-
-  private void allianceRowButtonFired(final PlayerRow playerRow) {
-    final boolean playAlliance = !playerRow.isSelectedByHostPlayer();
-
-    playerRows.stream()
-        .filter(row -> row.getAlliance().getText().equals(playerRow.getAlliance().getText()))
-        .forEach(
-            row -> {
-              if (playAlliance) {
-                row.takePlayerAction();
-              } else {
-                row.releasePlayerAction();
-              }
-            });
+    add(table, BorderLayout.NORTH);
+    add(
+        ConnectionSection.create(
+            messenger.getLocalNode().getName(),
+            I18n.text("startup.ServerSetupPanel.infoPanel.Address.Lbl"),
+            messenger.getHostingAddress().getAddress().getHostAddress(),
+            messenger.getHostingAddress().getPort()),
+        BorderLayout.CENTER);
+    internalPlayerListChanged();
   }
 
   @Override
@@ -345,36 +99,103 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
     EventThreadChecks.ensureOnEventDispatchThread();
     final Map<String, String> playersToNode = model.getPlayersToNodeListing();
     final Map<String, Boolean> playersEnabled = model.getPlayersEnabledListing();
-    for (final PlayerRow row : playerRows) {
-      row.update(playersToNode, playersEnabled);
-    }
+    final String host = model.getMessenger().getLocalNode().getName();
+    types.forEach(
+        (row, type) -> {
+          final @Nullable String playedBy = playersToNode.get(row.getNation());
+          final boolean isMine = host.equals(playedBy);
+          // the host may also take a nation from someone else
+          row.update(playersEnabled.get(row.getNation()), playedBy, isMine, !isMine);
+          type.setEnabled(isMine);
+        });
     super.fireListener();
   }
 
   private void internalPlayerListChanged() {
     EventThreadChecks.ensureOnEventDispatchThread();
-    playerRows = new ArrayList<>();
-    final Map<String, String> players = model.getPlayersToNodeListing();
-    final Map<String, Boolean> playersEnabled = model.getPlayersEnabledListing();
+    types.clear();
     final Map<String, String> reloadSelections =
         GamePlayer.currentPlayers(gameSelectorModel.getGameData());
-    final List<PlayerTypes.Type> visiblePlayerTypes =
-        CollectionUtils.getMatches(HeadedPlayerTypes.getPlayerTypes(), PlayerTypes.Type::isVisible);
-    for (final Map.Entry<String, Collection<String>> entry :
-        model.getPlayerNamesAndAlliancesInTurnOrder().entrySet()) {
-      final String playerName = entry.getKey();
-      GamePlayer player = null;
-      if (gameSelectorModel.getGameData() != null) {
-        player = gameSelectorModel.getGameData().getPlayerList().getPlayerId(playerName);
-      }
-      PlayerTypes.Type playerType =
-          determinePlayerType(playerName, player, reloadSelections, visiblePlayerTypes);
-      PlayerRow row = new PlayerRow(playerName, playerType, visiblePlayerTypes, entry.getValue());
-      row.update(players, playersEnabled);
-      playerRows.add(row);
-    }
-    layoutPlayers();
+    model
+        .getPlayerNamesAndAlliancesInTurnOrder()
+        .forEach((nation, alliances) -> addRow(nation, alliances, reloadSelections));
+    // the rows first, as the table has a column for disabled nations only if there are any
     internalPlayersTakenChanged();
+    table.setRows(
+        List.copyOf(types.keySet()),
+        newSetAllTypes(
+            label -> types.forEach((row, type) -> setType(row, type, label)),
+            () -> types.forEach((row, type) -> setType(row, type, defaultType(row).getLabel()))));
+  }
+
+  private void addRow(
+      final String nation,
+      final Collection<String> alliances,
+      final Map<String, String> reloadSelections) {
+    final List<PlayerTypes.Type> visibleTypes =
+        CollectionUtils.getMatches(HeadedPlayerTypes.getPlayerTypes(), PlayerTypes.Type::isVisible);
+    final JComboBox<PlayerTypes.Type> type =
+        new JComboBox<>(SwingComponents.newComboBoxModel(visibleTypes));
+    type.setSelectedItem(
+        determinePlayerType(nation, findPlayer(nation), reloadSelections, visibleTypes));
+    model.setLocalPlayerType(nation, (PlayerTypes.Type) type.getSelectedItem());
+    type.addActionListener(
+        e -> model.setLocalPlayerType(nation, (PlayerTypes.Type) type.getSelectedItem()));
+    types.put(
+        new NetworkPlayerTable.Row(
+            nation,
+            alliances,
+            type,
+            model.getPlayersAllowedToBeDisabled().contains(nation),
+            new NetworkPlayerTable.Actions() {
+              @Override
+              public void take(final String nation) {
+                model.takePlayer(nation);
+              }
+
+              @Override
+              public void release(final String nation) {
+                model.releasePlayer(nation);
+              }
+
+              @Override
+              public void setEnabled(final String nation, final boolean enabled) {
+                if (enabled) {
+                  model.enablePlayer(nation);
+                  type.setSelectedItem(HeadedPlayerTypes.HUMAN_PLAYER);
+                } else {
+                  model.disablePlayer(nation);
+                  type.setSelectedItem(PlayerTypes.WEAK_AI);
+                }
+              }
+            }),
+        type);
+  }
+
+  /** Only of the nations that the host plays, as the others are played by other people. */
+  private static void setType(
+      final NetworkPlayerTable.Row row,
+      final JComboBox<PlayerTypes.Type> type,
+      final String label) {
+    if (!row.isMine()) {
+      return;
+    }
+    for (int i = 0; i < type.getItemCount(); i++) {
+      if (type.getItemAt(i).getLabel().equals(label)) {
+        type.setSelectedIndex(i);
+      }
+    }
+  }
+
+  private PlayerTypes.Type defaultType(final NetworkPlayerTable.Row row) {
+    return determinePlayerType(row.getNation(), findPlayer(row.getNation()), Map.of(), List.of());
+  }
+
+  @Nullable
+  private GamePlayer findPlayer(final String nation) {
+    return gameSelectorModel.getGameData() == null
+        ? null
+        : gameSelectorModel.getGameData().getPlayerList().getPlayerId(nation);
   }
 
   private PlayerTypes.Type determinePlayerType(
@@ -403,117 +224,6 @@ public class ServerSetupPanel extends SetupPanel implements IRemoteModelListener
       return PlayerTypes.PRO_AI;
     } else {
       return HeadedPlayerTypes.HUMAN_PLAYER;
-    }
-  }
-
-  class PlayerRow {
-    private final JLabel nameLabel;
-    private final JLabel playerLabel;
-    private final JCheckBox localCheckBox;
-    private final JCheckBox enabledCheckBox;
-    @Getter private final JComboBox<PlayerTypes.Type> type;
-    @Getter private final JButton alliance;
-
-    PlayerRow(
-        final String playerName,
-        final PlayerTypes.Type playerType,
-        final Collection<PlayerTypes.Type> playerTypes,
-        final Collection<String> playerAlliances) {
-      nameLabel = new JLabel(playerName);
-      playerLabel = new JLabel(model.getMessenger().getLocalNode().getName());
-      type = new JComboBox<>(SwingComponents.newComboBoxModel(playerTypes));
-      type.setSelectedItem(playerType);
-      model.setLocalPlayerType(nameLabel.getText(), playerType);
-      localCheckBox = new JCheckBox();
-      localCheckBox.addActionListener(
-          e -> {
-            if (localCheckBox.isSelected()) {
-              model.takePlayer(nameLabel.getText());
-            } else {
-              model.releasePlayer(nameLabel.getText());
-            }
-            setWidgetActivation();
-          });
-      localCheckBox.setSelected(true);
-      enabledCheckBox = new JCheckBox();
-      enabledCheckBox.addActionListener(
-          e -> {
-            if (enabledCheckBox.isSelected()) {
-              model.enablePlayer(nameLabel.getText());
-              type.setSelectedItem(HeadedPlayerTypes.HUMAN_PLAYER);
-            } else {
-              model.disablePlayer(nameLabel.getText());
-              type.setSelectedItem(PlayerTypes.WEAK_AI);
-            }
-            setWidgetActivation();
-          });
-      // this gets updated later
-      enabledCheckBox.setSelected(true);
-      if (playerAlliances.contains(playerName)) {
-        alliance = new JButton();
-        alliance.setVisible(false);
-      } else {
-        alliance = new JButton(playerAlliances.toString());
-        alliance.setToolTipText(
-            I18n.text("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", playerAlliances));
-      }
-      type.addActionListener(
-          e ->
-              model.setLocalPlayerType(
-                  nameLabel.getText(), (PlayerTypes.Type) type.getSelectedItem()));
-    }
-
-    public void takePlayerAction() {
-      model.takePlayer(nameLabel.getText());
-      alliance.setToolTipText(
-          I18n.text("startup.SetupPanel.PlayerRow.alliance.Release.Tltp", alliance.getText()));
-      setWidgetActivation();
-    }
-
-    public void releasePlayerAction() {
-      model.releasePlayer(nameLabel.getText());
-      alliance.setToolTipText(
-          I18n.text("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", alliance.getText()));
-      setWidgetActivation();
-    }
-
-    public JLabel getName() {
-      return nameLabel;
-    }
-
-    public JLabel getPlayer() {
-      return playerLabel;
-    }
-
-    public JCheckBox getLocal() {
-      return localCheckBox;
-    }
-
-    JCheckBox getEnabledPlayer() {
-      return enabledCheckBox;
-    }
-
-    public boolean isSelectedByHostPlayer() {
-      return localCheckBox.isSelected();
-    }
-
-    public void update(
-        final Map<String, String> playersToNodes, final Map<String, Boolean> playersEnabled) {
-      final @Nullable String nodeName = playersToNodes.get(nameLabel.getText());
-      playerLabel.setText(nodeName == null ? "-" : nodeName);
-      localCheckBox.setSelected(model.getMessenger().getLocalNode().getName().equals(nodeName));
-      enabledCheckBox.setSelected(playersEnabled.get(nameLabel.getText()));
-      setWidgetActivation();
-    }
-
-    private void setWidgetActivation() {
-      type.setEnabled(localCheckBox.isSelected());
-      nameLabel.setEnabled(enabledCheckBox.isSelected());
-      playerLabel.setEnabled(enabledCheckBox.isSelected());
-      localCheckBox.setEnabled(enabledCheckBox.isSelected());
-      alliance.setEnabled(enabledCheckBox.isSelected());
-      enabledCheckBox.setEnabled(
-          model.getPlayersAllowedToBeDisabled().contains(nameLabel.getText()));
     }
   }
 

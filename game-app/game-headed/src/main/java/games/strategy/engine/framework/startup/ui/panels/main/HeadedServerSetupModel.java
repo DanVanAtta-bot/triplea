@@ -1,14 +1,15 @@
 package games.strategy.engine.framework.startup.ui.panels.main;
 
-import static games.strategy.engine.framework.CliProperties.SERVER_PASSWORD;
-
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import games.strategy.engine.framework.startup.mc.ClientModel;
+import games.strategy.engine.framework.startup.mc.ClientModel.ClientProps;
 import games.strategy.engine.framework.startup.mc.HeadedClientModelUi;
 import games.strategy.engine.framework.startup.mc.HeadedLaunchAction;
 import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
+import games.strategy.engine.framework.startup.mc.ServerConnectionProps;
 import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.engine.framework.startup.ui.ClientSetupPanel;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
@@ -28,6 +29,7 @@ import games.strategy.engine.lobby.client.ui.LobbyModel;
 import games.strategy.engine.lobby.client.ui.LobbyPanel;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
@@ -37,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.client.HeadedGameRunner;
+import org.triplea.java.ThreadRunner;
 import org.triplea.java.concurrency.AsyncRunner;
 import org.triplea.swing.SwingComponents;
 
@@ -56,11 +59,27 @@ public class HeadedServerSetupModel {
   /** Present from the login on until the player leaves the lobby, also behind other screens. */
   @Nullable private LobbyPanel lobby;
 
+  /** Present while the player hosts or has joined a game, also behind other screens. */
+  @Nullable private SetupPanel networkGame;
+
+  /** Whether a game from the lobby is being hosted or joined, which takes a moment. */
+  private boolean isConnecting;
+
   @Setter private Consumer<SetupPanel> panelChangeListener;
   @Getter @Setter private JFrame ui;
 
+  /**
+   * Leaves the network game, if the player is in one. Then shows the lobby if they are still in it
+   * after such a game, else the welcome screen.
+   */
   public void showSelectType() {
-    setGameTypePanel(new MetaSetupPanel(this::continueGame), null);
+    final SetupPanel leftGame = networkGame;
+    networkGame = null;
+    if (leftGame != null && leftGame != panel) {
+      leftGame.cancel();
+    }
+    setGameTypePanel(
+        leftGame != null && lobby != null ? lobby : new MetaSetupPanel(this::continueGame), null);
   }
 
   private void continueGame(final RecentSave save) {
@@ -87,9 +106,9 @@ public class HeadedServerSetupModel {
     setGameTypePanel(new PbemSetupPanel(gameSelectorModel), this::showSelectType);
   }
 
-  /** Whether a tool can take the place of the current screen without ending a network game. */
+  /** False while the main window is hidden, eg during a game. */
   public boolean canShowTools() {
-    return ui != null && ui.isVisible() && (panel == null || panel.getChatModel() == null);
+    return ui != null && ui.isVisible();
   }
 
   public void showTool(final Tool tool, final JComponent content, final Runnable onLeave) {
@@ -100,38 +119,61 @@ public class HeadedServerSetupModel {
     return Optional.ofNullable(backAction);
   }
 
-  /**
-   * Starts the game server and then displays the game start screen, awaiting remote game clients.
-   */
+  /** Asks how to host, starts hosting, and shows the screen that waits for the other players. */
   public ServerModel showServer() {
+    return host(ServerModel::initialize);
+  }
+
+  private void hostLobbyGame(final ServerConnectionProps props) {
+    setConnecting(true);
+    ThreadRunner.runInNewThread(() -> host(serverModel -> serverModel.initialize(props)));
+  }
+
+  private ServerModel host(final Predicate<ServerModel> startHosting) {
     final ServerModel serverModel = new ServerModel(gameSelectorModel, new HeadedLaunchAction(ui));
-    if (serverModel.initialize()) {
+    boolean isHosting = false;
+    try {
+      isHosting = startHosting.test(serverModel);
+    } catch (final RuntimeException e) {
+      serverModel.cancel();
+      throw e;
+    } finally {
+      if (!isHosting) {
+        SwingUtilities.invokeLater(() -> setConnecting(false));
+      }
+    }
+    if (isHosting) {
       onServerMessengerCreated(serverModel);
     }
     return serverModel;
   }
 
   private void onServerMessengerCreated(final ServerModel serverModel) {
-
+    final char[] password = serverModel.getConnectionProps().getPassword();
     serverModel
         .getMessenger()
         .setLoginValidator(
             ClientLoginValidator.builder()
-                .password(System.getProperty(SERVER_PASSWORD))
+                .password(password == null ? null : String.valueOf(password))
                 .serverMessenger(serverModel.getMessenger())
                 .build());
 
     SwingUtilities.invokeLater(
-        () ->
-            setGameTypePanel(
-                new ServerSetupPanel(serverModel, gameSelectorModel), this::showSelectType));
+        () -> showNetworkGame(new ServerSetupPanel(serverModel, gameSelectorModel)));
   }
 
-  /**
-   * A method that establishes a connection to a remote game and displays the game start screen
-   * after the connection was successfully established.
-   */
+  /** Asks for the address of a host, connects to it, and shows the screen to pick sides on. */
   public void showClient() {
+    join(ClientModel::createClientMessenger);
+  }
+
+  private void joinLobbyGame(final ClientProps props) {
+    setConnecting(true);
+    ThreadRunner.runInNewThread(
+        () -> join(clientModel -> clientModel.createClientMessenger(props)));
+  }
+
+  private void join(final Predicate<ClientModel> connect) {
     Preconditions.checkState(!SwingUtilities.isEventDispatchThread());
     final HeadedClientModelUi modelUi = new HeadedClientModelUi(ui, this::showSelectType);
     final ClientModel model =
@@ -143,22 +185,70 @@ public class HeadedServerSetupModel {
             HeadedGameRunner::clientLeftGame,
             HeadedPlayerTypes.CLIENT_PLAYER);
     modelUi.setOnPlayerLeft(model::cancel);
-    final boolean isConnected = model.createClientMessenger();
-    if (!isConnected && !modelUi.hasPlayerLeft()) {
-      model.cancel();
+    boolean isConnected = false;
+    try {
+      isConnected = connect.test(model);
+    } finally {
+      if (!isConnected) {
+        if (!modelUi.hasPlayerLeft()) {
+          model.cancel();
+        }
+        SwingUtilities.invokeLater(
+            () -> {
+              setConnecting(false);
+              modelUi.closeForm();
+            });
+      }
     }
-    SwingUtilities.invokeLater(
-        () -> {
-          if (!isConnected) {
-            modelUi.closeForm();
-          } else if (modelUi.hasPlayerLeft()) {
-            AsyncRunner.runAsync(model::cancel)
-                .exceptionally(e -> log.warn("Could not leave the game", e));
-          } else {
-            modelUi.endForm();
-            setGameTypePanel(new ClientSetupPanel(model), this::showSelectType);
-          }
-        });
+    if (isConnected) {
+      SwingUtilities.invokeLater(
+          () -> {
+            if (modelUi.hasPlayerLeft()) {
+              AsyncRunner.runAsync(model::cancel)
+                  .exceptionally(e -> log.warn("Could not leave the game", e));
+            } else {
+              modelUi.endForm();
+              showNetworkGame(new ClientSetupPanel(model));
+            }
+          });
+    }
+  }
+
+  @VisibleForTesting
+  void showNetworkGame(final SetupPanel panel) {
+    isConnecting = false;
+    networkGame = panel;
+    returnToNetworkGame();
+  }
+
+  /** Shows the network game that the player is in, eg after a look at the lobby. */
+  public void returnToNetworkGame() {
+    setGameTypePanel(networkGame, this::showSelectType);
+  }
+
+  /** Whether the player hosts or has joined a game. */
+  public boolean hasNetworkGame() {
+    return networkGame != null;
+  }
+
+  /** As {@link #hasNetworkGame}, or is about to. */
+  public boolean isInNetworkGame() {
+    return networkGame != null || isConnecting;
+  }
+
+  private void setConnecting(final boolean isConnecting) {
+    if (this.isConnecting != isConnecting) {
+      this.isConnecting = isConnecting;
+      refresh();
+    }
+  }
+
+  /** Brings the main menu and the lobby up to date with what the player can do now. */
+  private void refresh() {
+    if (lobby != null) {
+      lobby.setGameState(isConnecting, networkGame != null);
+    }
+    Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
   }
 
   private void setGameTypePanel(final SetupPanel panel, @Nullable final Runnable backAction) {
@@ -166,7 +256,7 @@ public class HeadedServerSetupModel {
     if (isAside && this.panel instanceof LocalSetupPanel localPanel) {
       localPanelAside = localPanel;
     }
-    if (this.panel != null && this.panel != localPanelAside) {
+    if (this.panel != null && this.panel != localPanelAside && this.panel != networkGame) {
       this.panel.cancel();
     }
     if (localPanelAside != null && !isAside) {
@@ -177,8 +267,7 @@ public class HeadedServerSetupModel {
     }
     this.panel = panel;
     this.backAction = backAction;
-
-    Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
+    refresh();
   }
 
   /** Shows the lobby, or first the login if the player isn't in it. */
@@ -194,7 +283,7 @@ public class HeadedServerSetupModel {
               lobby = newLobby(loginResult);
               setGameTypePanel(lobby, null);
             },
-            this::showSelectType)
+            this::closeLobbyScreen)
         .start();
   }
 
@@ -206,17 +295,27 @@ public class HeadedServerSetupModel {
             error ->
                 SwingComponents.showError(
                     null, I18n.text("setup.HeadedServerSetupModel.lobbyError"), error)),
+        this::hostLobbyGame,
+        this::joinLobbyGame,
         this::onLobbyLeft);
   }
 
   private void onLobbyLeft() {
     final boolean lobbyIsShown = panel == lobby;
     lobby = null;
-    if (lobbyIsShown) {
-      showSelectType();
-    } else {
+    if (!lobbyIsShown) {
       // the main menu no longer leads to the lobby
-      Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
+      refresh();
+    } else {
+      closeLobbyScreen();
+    }
+  }
+
+  private void closeLobbyScreen() {
+    if (networkGame != null) {
+      returnToNetworkGame();
+    } else {
+      showSelectType();
     }
   }
 

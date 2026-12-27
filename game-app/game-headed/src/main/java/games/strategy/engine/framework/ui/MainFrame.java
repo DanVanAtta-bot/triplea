@@ -129,7 +129,7 @@ public class MainFrame {
     SwingUtilities.invokeLater(() -> instance.mainJFrame.setVisible(false));
   }
 
-  /** False while the main window is hidden, eg during a game, or shows a network game. */
+  /** False while the main window is hidden, eg during a game. */
   public static boolean canShowTools() {
     return instance != null && instance.headedServerSetupModel.canShowTools();
   }
@@ -163,6 +163,11 @@ public class MainFrame {
 
   /** Goes back from a form of {@link #ask}. */
   public static void closeForm() {
+    instance.headedServerSetupModel.showSelectType();
+  }
+
+  /** Stops hosting, or leaves the game that the player joined. */
+  public static void leaveNetworkGame() {
     instance.headedServerSetupModel.showSelectType();
   }
 

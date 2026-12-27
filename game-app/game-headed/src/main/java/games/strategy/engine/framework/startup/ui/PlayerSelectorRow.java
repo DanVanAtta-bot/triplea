@@ -266,6 +266,14 @@ public class PlayerSelectorRow implements PlayerCountrySelection {
     }
   }
 
+  /** Leaves nations that the map gives to an AI, or to nobody, as they are. */
+  void setUpAgainstAi(final boolean isPlayedByHuman) {
+    setDefaultPlayerType();
+    if (!isPlayedByHuman && HeadedPlayerTypes.HUMAN_PLAYER.equals(getPlayerType())) {
+      setPlayerType(PlayerTypes.PRO_AI.getLabel());
+    }
+  }
+
   void setDefaultPlayerType() {
     if (player.isDefaultTypeAi()) {
       playerTypes.setSelectedItem(PlayerTypes.PRO_AI.getLabel());

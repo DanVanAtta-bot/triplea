@@ -16,6 +16,8 @@ public class LobbyWatcherThread {
   @Nonnull private final GameSelectorModel gameSelectorModel;
   @Nonnull private final IServerMessenger serverMessenger;
   @Nonnull private final WatcherThreadMessaging watcherThreadMessaging;
+  @Nonnull private final String comments;
+  private final boolean isPassworded;
 
   public Optional<String> getGameId() {
     return lobbyWatcher.getGameId();
@@ -29,6 +31,8 @@ public class LobbyWatcherThread {
             gameToLobbyConnection,
             watcherThreadMessaging,
             lobbyWatcher.getInGameLobbyWatcher(),
+            comments,
+            isPassworded,
             isHuman)
         .ifPresent(
             watcher -> {

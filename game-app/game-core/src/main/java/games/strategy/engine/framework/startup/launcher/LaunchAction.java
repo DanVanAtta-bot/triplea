@@ -51,6 +51,9 @@ public interface LaunchAction {
 
   WatcherThreadMessaging createThreadMessaging();
 
+  /** A moderator of the lobby shut the hosted game down, or banned its host. */
+  void onHostingStoppedByLobby();
+
   Optional<ServerConnectionProps> getFallbackConnection(Runnable cancelAction);
 
   void handleError(String error);

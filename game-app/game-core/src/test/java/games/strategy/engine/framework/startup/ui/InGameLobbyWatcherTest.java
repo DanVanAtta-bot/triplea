@@ -1,6 +1,5 @@
 package games.strategy.engine.framework.startup.ui;
 
-import static games.strategy.engine.framework.CliProperties.LOBBY_GAME_COMMENTS;
 import static games.strategy.engine.framework.startup.ui.InGameLobbyWatcher.getLobbySystemProperty;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -47,10 +46,6 @@ final class InGameLobbyWatcherTest {
   @Test
   public void testNewInGameLobbyWatcher_hostNotReachable() throws Exception {
 
-    // need to set LOBBY_GAME_COMMENTS system property to avoid NPE in
-    // SystemPropertyReader.gameComments()
-    System.setProperty(LOBBY_GAME_COMMENTS, "testLobbyGameComments");
-
     when(mockIServerMessenger.getLocalNode()).thenReturn(mockINode);
     when(mockGameToLobbyConnection.getPublicVisibleIp()).thenReturn(InetAddress.getLocalHost());
     when(mockGameToLobbyConnection.postGame(any(GamePostingRequest.class)))
@@ -78,6 +73,8 @@ final class InGameLobbyWatcherTest {
             mockGameToLobbyConnection,
             mockWatcherThreadMessaging,
             mockInGameLobbyWatcher,
+            "comments",
+            false,
             true);
 
     assertTrue(createdWatcherOptional.isPresent());
@@ -96,10 +93,6 @@ final class InGameLobbyWatcherTest {
   public void testShutDown_gameIdNotNull() throws Exception {
     final String testGameId = "testGameId";
 
-    // need to set LOBBY_GAME_COMMENTS system property to avoid NPE in
-    // SystemPropertyReader.gameComments()
-    System.setProperty(LOBBY_GAME_COMMENTS, "testLobbyGameComments");
-
     when(mockIServerMessenger.getLocalNode()).thenReturn(mockINode);
     when(mockGameToLobbyConnection.getPublicVisibleIp()).thenReturn(InetAddress.getLocalHost());
     when(mockGameToLobbyConnection.postGame(any(GamePostingRequest.class)))
@@ -115,6 +108,8 @@ final class InGameLobbyWatcherTest {
             mockGameToLobbyConnection,
             mockWatcherThreadMessaging,
             mockInGameLobbyWatcher,
+            "comments",
+            false,
             true);
 
     assertTrue(createdWatcherOptional.isPresent());

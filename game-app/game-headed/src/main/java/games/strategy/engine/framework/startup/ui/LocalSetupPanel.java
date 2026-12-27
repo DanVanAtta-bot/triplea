@@ -22,7 +22,7 @@ public class LocalSetupPanel extends SetupPanel implements Observer {
 
   public LocalSetupPanel(final GameSelectorModel model) {
     gameSelectorModel = model;
-    layoutPlayerComponents(this, playerTypes, gameSelectorModel.getGameData());
+    layoutPlayerComponentsWithQuickSetup(this, playerTypes, gameSelectorModel.getGameData());
     setupListeners();
   }
 
@@ -59,7 +59,9 @@ public class LocalSetupPanel extends SetupPanel implements Observer {
   @Override
   public void update(final Observable o, final Object arg) {
     SwingAction.invokeNowOrLater(
-        () -> layoutPlayerComponents(this, playerTypes, gameSelectorModel.getGameData()));
+        () ->
+            layoutPlayerComponentsWithQuickSetup(
+                this, playerTypes, gameSelectorModel.getGameData()));
   }
 
   @Override

@@ -1,6 +1,9 @@
 package games.strategy.engine.framework.startup.ui.panels.main;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
@@ -52,5 +55,23 @@ final class HeadedServerSetupModelTest extends AbstractClientSettingTestCase {
     model.showSelectType();
 
     assertThat(left).containsExactly(Tool.MAPS);
+  }
+
+  @Test
+  void networkGameGoesOnBehindOtherScreensUntilThePlayerLeaves() {
+    final SetupPanel game = mock(SetupPanel.class);
+    model.showNetworkGame(game);
+
+    model.showTool(Tool.PREFERENCES, new JPanel(), () -> {});
+    verify(game, never()).cancel();
+    assertThat(model.isInNetworkGame()).isTrue();
+
+    model.returnToNetworkGame();
+    assertThat(model.getPanel()).isSameAs(game);
+
+    model.showTool(Tool.MAPS, new JPanel(), () -> {});
+    model.showSelectType();
+    verify(game).cancel();
+    assertThat(model.isInNetworkGame()).isFalse();
   }
 }

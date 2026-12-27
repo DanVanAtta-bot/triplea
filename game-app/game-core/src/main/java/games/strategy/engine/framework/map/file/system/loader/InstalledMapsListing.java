@@ -89,6 +89,14 @@ public class InstalledMapsListing {
         .findAny();
   }
 
+  /** As {@link #findPreviewImageForMapName}, by the name of one of the map's games. */
+  public Optional<Path> findPreviewImageForGameName(final String gameName) {
+    return installedMaps.stream()
+        .filter(installedMap -> installedMap.getGameNames().contains(gameName))
+        .findAny()
+        .flatMap(InstalledMap::findPreviewImage);
+  }
+
   public Optional<Path> findPreviewImageForMapName(final String mapName) {
     return findInstalledMapByName(mapName).flatMap(InstalledMap::findPreviewImage);
   }

@@ -3,42 +3,57 @@ package games.strategy.engine.framework.startup.ui;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.launcher.ILauncher;
 import games.strategy.engine.framework.startup.mc.ClientModel;
+import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
 import games.strategy.engine.framework.startup.mc.IRemoteModelListener;
 import java.awt.BorderLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.annotation.Nullable;
 import javax.swing.Action;
-import javax.swing.BoxLayout;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-import lombok.Getter;
-import org.triplea.domain.data.UserName;
+import javax.swing.Timer;
 import org.triplea.game.chat.ChatModel;
-import org.triplea.swing.SwingAction;
-import org.triplea.swing.SwingComponents;
 
-/** Network client game staging panel, can be used to select sides and chat. */
+/** The setup screen of a player who joined a host, to pick nations and chat. */
 public class ClientSetupPanel extends SetupPanel {
   private static final long serialVersionUID = 6942605803526295372L;
-  private static final String PLAY_TEXT = I18n.text("startup.SetupPanel.PlayerRow.Play");
-  private final Insets buttonInsets = new Insets(0, 0, 0, 0);
+
+  /** The host doesn't tell when it changes the game options. */
+  private static final int OPTIONS_REFRESH_MILLIS = 3000;
+
   private final ClientModel clientModel;
-  private final List<PlayerRow> playerRows = new ArrayList<>();
+  private final NetworkPlayerTable table = new NetworkPlayerTable();
+  private final Timer optionsRefresher;
 
   public ClientSetupPanel(final ClientModel model) {
     clientModel = model;
-    layoutComponents();
+    setLayout(new BorderLayout());
+    add(table, BorderLayout.NORTH);
+    Optional.ofNullable(clientModel.getConnectionProps())
+        .ifPresent(
+            host ->
+                add(
+                    ConnectionSection.create(
+                        host.getName(),
+                        I18n.text("setup.ClientOptions.serverAddress"),
+                        host.getHost(),
+                        host.getPort()),
+                    BorderLayout.CENTER));
+    optionsRefresher =
+        new Timer(
+            OPTIONS_REFRESH_MILLIS,
+            e -> {
+              if (isShowing()) {
+                clientModel.refreshHostGameOptions();
+              }
+            });
+    optionsRefresher.setInitialDelay(0);
+    optionsRefresher.start();
     clientModel.setRemoteModelListener(
         new IRemoteModelListener() {
           @Override
@@ -48,134 +63,79 @@ public class ClientSetupPanel extends SetupPanel {
 
           @Override
           public void playerListChanged() {
-            ClientSetupPanel.this.internalPlayersChangedOffEdt();
+            SwingUtilities.invokeLater(ClientSetupPanel.this::showPlayers);
           }
         });
   }
 
-  private void internalPlayersChangedOffEdt() {
+  private void showPlayers() {
     final Map<String, String> players = clientModel.getPlayerToNodesMapping();
-    final Map<String, Collection<String>> playerNamesAndAlliancesInTurnOrder =
-        clientModel.getPlayerNamesAndAlliancesInTurnOrder();
     final Map<String, Boolean> enabledPlayers = clientModel.getPlayersEnabledListing();
+    // only a bot lets others disable nations
     final Collection<String> playersAllowedToBeDisabled =
-        clientModel.getPlayersAllowedToBeDisabled();
-    if (!clientModel.getIsServerHeadlessCached()) {
-      // clients only get to change bot settings
-      playersAllowedToBeDisabled.clear();
-    }
-    SwingUtilities.invokeLater(
-        () -> {
-          playerRows.clear();
-          playerNamesAndAlliancesInTurnOrder
-              .keySet()
-              .forEach(
-                  playerName -> {
-                    PlayerRow playerRow =
-                        new PlayerRow(
-                            playerName,
-                            playerNamesAndAlliancesInTurnOrder.get(playerName),
-                            enabledPlayers.get(playerName));
-                    playerRow.update(
-                        Optional.ofNullable(players.get(playerName)).map(UserName::of).orElse(null),
-                        playersAllowedToBeDisabled.contains(playerName));
-                    playerRows.add(playerRow);
-                  });
-          layoutComponents();
-        });
-  }
+        clientModel.getIsServerHeadlessCached()
+            ? clientModel.getPlayersAllowedToBeDisabled()
+            : List.of();
+    final String me = clientModel.getClientMessenger().getLocalNode().getName();
+    final NetworkPlayerTable.Actions actions =
+        new NetworkPlayerTable.Actions() {
+          @Override
+          public void take(final String nation) {
+            clientModel.takePlayer(nation);
+          }
 
-  private void layoutComponents() {
-    removeAll();
-    setLayout(new BorderLayout());
-    final JPanel info = new JPanel();
-    info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-    info.add(new JLabel(" "));
-    add(info, BorderLayout.NORTH);
-    final JPanel players = new JPanel();
-    final GridBagLayout layout = new GridBagLayout();
-    players.setLayout(layout);
-    final Insets spacing = new Insets(3, 16, 0, 0);
-    final Insets lastSpacing = new Insets(3, 16, 0, 16);
-    int gridx = 0;
-    final GridBagConstraints enabledPlayerConstraints = new GridBagConstraints();
-    final boolean anyPlayerAllowedToBeDisabled =
-        clientModel.getPlayersAllowedToBeDisabled().isEmpty();
-    if (!anyPlayerAllowedToBeDisabled) {
-      enabledPlayerConstraints.anchor = GridBagConstraints.WEST;
-      enabledPlayerConstraints.gridx = gridx++;
-      enabledPlayerConstraints.insets = new Insets(3, 20, 0, -10);
-    }
-    final GridBagConstraints nameConstraints = new GridBagConstraints();
-    nameConstraints.anchor = GridBagConstraints.WEST;
-    nameConstraints.gridx = gridx++;
-    nameConstraints.insets = spacing;
-    gridx++;
-    final GridBagConstraints playerConstraints = new GridBagConstraints();
-    playerConstraints.anchor = GridBagConstraints.WEST;
-    playerConstraints.gridx = gridx++;
-    playerConstraints.insets = spacing;
-    final GridBagConstraints playConstraints = new GridBagConstraints();
-    playConstraints.anchor = GridBagConstraints.WEST;
-    playConstraints.gridx = gridx++;
-    playConstraints.insets = spacing;
-    final GridBagConstraints allianceConstraints = new GridBagConstraints();
-    allianceConstraints.anchor = GridBagConstraints.WEST;
-    allianceConstraints.gridx = gridx;
-    allianceConstraints.insets = lastSpacing;
-    if (!anyPlayerAllowedToBeDisabled) {
-      final JLabel enableLabel = new JLabel(I18n.text("startup.SetupPanel.enable.Lbl"));
-      layout.setConstraints(enableLabel, enabledPlayerConstraints);
-      players.add(enableLabel);
-    }
-    final JLabel nameLabel = new JLabel(I18n.text("common.name"));
-    layout.setConstraints(nameLabel, nameConstraints);
-    players.add(nameLabel);
-    final JLabel playerLabel = new JLabel(I18n.text("startup.SetupPanel.player.Lbl"));
-    layout.setConstraints(playerLabel, playerConstraints);
-    players.add(playerLabel);
-    final JLabel playedByLabel = new JLabel("                    ");
-    layout.setConstraints(playedByLabel, playConstraints);
-    players.add(playedByLabel);
-    final JLabel allianceLabel = new JLabel(I18n.text("startup.SetupPanel.alliance.Lbl"));
-    layout.setConstraints(allianceLabel, allianceConstraints);
-    players.add(allianceLabel);
-    for (final PlayerRow row : playerRows) {
-      if (!anyPlayerAllowedToBeDisabled) {
-        layout.setConstraints(row.getEnabledPlayer(), enabledPlayerConstraints);
-        players.add(row.getEnabledPlayer());
-      }
-      layout.setConstraints(row.getName(), nameConstraints);
-      players.add(row.getName());
-      layout.setConstraints(row.getPlayer(), playerConstraints);
-      players.add(row.getPlayer());
-      layout.setConstraints(row.getPlayerComponent(), playConstraints);
-      players.add(row.getPlayerComponent());
-      layout.setConstraints(row.getAllianceComponent(), allianceConstraints);
-      players.add(row.getAllianceComponent());
-      row.getAlliance().addActionListener(e -> fireAllianceButtonClicked(row));
-    }
-    add(players, BorderLayout.CENTER);
-    SwingComponents.redraw(this);
-  }
+          @Override
+          public void release(final String nation) {
+            clientModel.releasePlayer(nation);
+          }
 
-  private void fireAllianceButtonClicked(final PlayerRow playerRow) {
-    final boolean playAlliance = !playerRow.isSelectedByLocalPlayer();
-
-    playerRows.stream()
-        .filter(row -> row.getAlliance().getText().equals(playerRow.getAlliance().getText()))
+          @Override
+          public void setEnabled(final String nation, final boolean enabled) {
+            if (enabled) {
+              clientModel.enablePlayer(nation);
+            } else {
+              clientModel.disablePlayer(nation);
+            }
+          }
+        };
+    final List<NetworkPlayerTable.Row> rows = new ArrayList<>();
+    clientModel
+        .getPlayerNamesAndAlliancesInTurnOrder()
         .forEach(
-            row -> {
-              if (playAlliance) {
-                row.executeTakePlayerActionIfEnabled();
-              } else {
-                row.executeReleasePlayerActionIfEnabled();
-              }
+            (nation, alliances) -> {
+              final @Nullable String playedBy = players.get(nation);
+              final NetworkPlayerTable.Row row =
+                  new NetworkPlayerTable.Row(
+                      nation,
+                      alliances,
+                      newTypeView(nation, playedBy),
+                      playersAllowedToBeDisabled.contains(nation),
+                      actions);
+              row.update(
+                  enabledPlayers.get(nation), playedBy, me.equals(playedBy), playedBy == null);
+              rows.add(row);
             });
+    table.setRows(rows, null);
+  }
+
+  /** Looks as it does for the host, who alone can choose AIs. */
+  private JComponent newTypeView(final String nation, final @Nullable String playedBy) {
+    final String type =
+        playedBy == null
+            ? ""
+            : clientModel
+                .getHostPlayerTypes()
+                .getOrDefault(nation, HeadedPlayerTypes.HUMAN_PLAYER.getLabel());
+    final JComboBox<String> view = new JComboBox<>(new String[] {type});
+    view.setRenderer(new PlayerTypeLabelRenderer());
+    view.setPrototypeDisplayValue(HeadedPlayerTypes.HUMAN_PLAYER.getLabel() + "      ");
+    view.setEnabled(false);
+    return view;
   }
 
   @Override
   public void cancel() {
+    optionsRefresher.stop();
     clientModel.cancel();
   }
 
@@ -202,115 +162,5 @@ public class ClientSetupPanel extends SetupPanel {
   @Override
   public Optional<ILauncher> getLauncher() {
     throw new UnsupportedOperationException();
-  }
-
-  class PlayerRow {
-    private final JCheckBox enabledCheckBox = new JCheckBox();
-    private final JLabel playerNameLabel = new JLabel();
-    private final JLabel playerLabel = new JLabel();
-    @Getter private final JButton alliance;
-    @Getter private JComponent playerComponent = new JLabel();
-    @Getter private JComponent allianceComponent = new JLabel();
-    private final Action takeAction =
-        SwingAction.of(PLAY_TEXT, e -> clientModel.takePlayer(playerNameLabel.getText()));
-    private final Action takeNoAction =
-        SwingAction.of(
-            I18n.text("startup.SetupPanel.PlayerRow.TakeNoAction.Lbl"),
-            e -> clientModel.releasePlayer(playerNameLabel.getText()));
-
-    private final ActionListener disablePlayerActionListener =
-        e -> {
-          if (enabledCheckBox.isSelected()) {
-            clientModel.enablePlayer(playerNameLabel.getText());
-          } else {
-            clientModel.disablePlayer(playerNameLabel.getText());
-          }
-          setWidgetActivation(true);
-        };
-
-    PlayerRow(
-        final String playerName, final Collection<String> playerAlliances, final boolean enabled) {
-      playerNameLabel.setText(playerName);
-      enabledCheckBox.addActionListener(disablePlayerActionListener);
-      enabledCheckBox.setSelected(enabled);
-      final boolean hasAlliance = !playerAlliances.contains(playerName);
-      alliance = new JButton(hasAlliance ? playerAlliances.toString() : "");
-      alliance.setVisible(hasAlliance);
-    }
-
-    public JLabel getName() {
-      return playerNameLabel;
-    }
-
-    public JLabel getPlayer() {
-      return playerLabel;
-    }
-
-    public JCheckBox getEnabledPlayer() {
-      return enabledCheckBox;
-    }
-
-    private boolean playerComponentIsEnabled() {
-      if (!playerComponent.isVisible()) {
-        return false;
-      }
-      if (playerComponent instanceof JButton) {
-        return ((JButton) playerComponent).getText().equals(PLAY_TEXT);
-      } else {
-        return false;
-      }
-    }
-
-    public void executeTakePlayerActionIfEnabled() {
-      if (playerComponentIsEnabled()) {
-        takeAction.actionPerformed(null);
-      }
-    }
-
-    public void executeReleasePlayerActionIfEnabled() {
-      if (isSelectedByLocalPlayer()) {
-        takeNoAction.actionPerformed(null);
-      }
-    }
-
-    public boolean isSelectedByLocalPlayer() {
-      return playerLabel
-          .getText()
-          .equals(clientModel.getClientMessenger().getLocalNode().getName());
-    }
-
-    public void update(final UserName userName, final boolean allowedToBeDisabled) {
-      if (userName == null) {
-        playerLabel.setText("-");
-        final JButton button = new JButton(takeAction);
-        button.setMargin(buttonInsets);
-        playerComponent = button;
-        alliance.setToolTipText(
-            I18n.text("startup.SetupPanel.PlayerRow.alliance.Play.Tltp", alliance.getText()));
-        allianceComponent = alliance;
-      } else {
-        playerLabel.setText(userName.getValue());
-        if (userName.equals(clientModel.getClientMessenger().getLocalNode().getPlayerUserName())) {
-          final JButton button = new JButton(takeNoAction);
-          button.setMargin(buttonInsets);
-          playerComponent = button;
-          alliance.setToolTipText(
-              I18n.text("startup.SetupPanel.PlayerRow.alliance.Release.Tltp", alliance.getText()));
-          allianceComponent = alliance;
-        } else {
-          playerComponent = new JLabel("");
-          allianceComponent = new JLabel("");
-        }
-      }
-      setWidgetActivation(allowedToBeDisabled);
-    }
-
-    private void setWidgetActivation(final boolean allowedToBeDisabled) {
-      playerNameLabel.setEnabled(enabledCheckBox.isSelected());
-      playerLabel.setEnabled(enabledCheckBox.isSelected());
-      playerComponent.setEnabled(enabledCheckBox.isSelected());
-      alliance.setEnabled(enabledCheckBox.isSelected());
-      enabledCheckBox.setEnabled(allowedToBeDisabled);
-    }
   }
 }

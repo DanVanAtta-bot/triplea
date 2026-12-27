@@ -52,6 +52,8 @@ public class InGameLobbyWatcher {
       final GameToLobbyConnection gameToLobbyConnection,
       final WatcherThreadMessaging watcherThreadMessaging,
       @Nullable final InGameLobbyWatcher oldWatcher,
+      final String comments,
+      final boolean isPassworded,
       final boolean isHuman) {
     this(
         serverMessenger,
@@ -59,6 +61,8 @@ public class InGameLobbyWatcher {
         watcherThreadMessaging,
         Optional.ofNullable(oldWatcher).map(old -> old.gameDescription).orElse(null),
         Optional.ofNullable(oldWatcher).map(old -> old.game).orElse(null),
+        comments,
+        isPassworded,
         isHuman);
   }
 
@@ -68,12 +72,12 @@ public class InGameLobbyWatcher {
       final WatcherThreadMessaging watcherThreadMessaging,
       @Nullable final GameDescription oldGameDescription,
       @Nullable final IGame oldGame,
+      final String comments,
+      final boolean isPassworded,
       final boolean isHuman) {
     this.serverMessenger = serverMessenger;
     this.gameToLobbyConnection = gameToLobbyConnection;
     humanPlayer = isHuman;
-
-    final boolean passworded = SystemPropertyReader.serverIsPassworded();
 
     final Instant startDateTime =
         Optional.ofNullable(oldGameDescription)
@@ -108,8 +112,8 @@ public class InGameLobbyWatcher {
             .playerCount(playerCount)
             .status(gameStatus)
             .round(gameRound)
-            .comment(SystemPropertyReader.gameComments())
-            .passworded(passworded)
+            .comment(comments)
+            .passworded(isPassworded)
             .build();
 
     final GamePostingResponse gamePostingResponse =
@@ -173,23 +177,25 @@ public class InGameLobbyWatcher {
     }
   }
 
-  /**
-   * Reads system properties to see if we should connect to a lobby server.
-   *
-   * <p>After creation, those properties are cleared, since we should watch the first start game.
-   *
-   * @return Empty if no watcher should be created
-   */
+  /** Lists the game in the lobby. Returns empty if that fails. */
   public static Optional<InGameLobbyWatcher> newInGameLobbyWatcher(
       final IServerMessenger serverMessenger,
       final GameToLobbyConnection gameToLobbyConnection,
       final WatcherThreadMessaging watcherThreadMessaging,
-      final InGameLobbyWatcher oldWatcher,
+      @Nullable final InGameLobbyWatcher oldWatcher,
+      final String comments,
+      final boolean isPassworded,
       final boolean isHuman) {
     try {
       return Optional.of(
           new InGameLobbyWatcher(
-              serverMessenger, gameToLobbyConnection, watcherThreadMessaging, oldWatcher, isHuman));
+              serverMessenger,
+              gameToLobbyConnection,
+              watcherThreadMessaging,
+              oldWatcher,
+              comments,
+              isPassworded,
+              isHuman));
     } catch (final Exception e) {
       log.error("Failed to create in-game lobby watcher", e);
       return Optional.empty();

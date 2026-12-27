@@ -1,9 +1,11 @@
 package games.strategy.engine.framework.startup.ui;
 
+import games.strategy.engine.data.AllianceTracker;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.HeadedPlayerTypes;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -12,7 +14,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import javax.swing.Action;
 import javax.swing.JButton;
@@ -22,6 +26,7 @@ import javax.swing.JPanel;
 import javax.swing.UIManager;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.startup.SetupModel;
+import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingComponents;
 
@@ -32,6 +37,8 @@ import org.triplea.swing.SwingComponents;
 public abstract class SetupPanel extends JPanel implements SetupModel {
   private static final long serialVersionUID = 4001323470187210773L;
   private static final int FILLER_COLUMN = 20;
+
+  private static final int MAX_QUICK_SETUP_SIDES = 3;
   private static final String SET_ALL_DEFAULT_LABEL =
       I18n.text("startup.SetupPanel.SET_ALL_DEFAULT_LABEL");
 
@@ -81,13 +88,88 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
     return label;
   }
 
+  /** A choice that sets who plays all nations at once, by the label of the type. */
+  static JComboBox<String> newSetAllTypes(
+      final Consumer<String> setType, final Runnable setDefaults) {
+    final JComboBox<String> setAllTypes =
+        new JComboBox<>(
+            new PlayerTypes(HeadedPlayerTypes.getPlayerTypes()).getAvailablePlayerLabels());
+    setAllTypes.setRenderer(new PlayerTypeLabelRenderer());
+    setAllTypes.insertItemAt(SET_ALL_DEFAULT_LABEL, 0);
+    setAllTypes.setSelectedIndex(-1);
+    setAllTypes.addActionListener(
+        e -> {
+          final String selectedType = (String) setAllTypes.getSelectedItem();
+          if (SET_ALL_DEFAULT_LABEL.equals(selectedType)) {
+            setDefaults.run();
+          } else if (selectedType != null) {
+            setType.accept(selectedType);
+          }
+        });
+    return setAllTypes;
+  }
+
+  /** As {@link #layoutPlayerComponents}, with buttons that set up all players at once. */
+  void layoutPlayerComponentsWithQuickSetup(
+      final JPanel panel, final List<PlayerSelectorRow> playerRows, final GameState data) {
+    layoutPlayerComponents(panel, playerRows, data);
+    if (data == null) {
+      return;
+    }
+    final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+    final AllianceTracker allianceTracker = data.getAllianceTracker();
+    final List<String> sides =
+        allianceTracker.getAlliances().stream()
+            .filter(alliance -> allianceTracker.getPlayersInAlliance(alliance).size() > 1)
+            .sorted()
+            .toList();
+    // with more sides, the row would grow wider than the screen
+    if (sides.size() <= MAX_QUICK_SETUP_SIDES) {
+      for (final String side : sides) {
+        final Set<String> nations =
+            allianceTracker.getPlayersInAlliance(side).stream()
+                .map(GamePlayer::getName)
+                .collect(Collectors.toSet());
+        buttons.add(
+            new JButtonBuilder(I18n.text("startup.SetupPanel.quickSetup.play", side))
+                .actionListener(
+                    () ->
+                        playerRows.forEach(
+                            row -> row.setUpAgainstAi(nations.contains(row.getPlayerName()))))
+                .build());
+      }
+    }
+    buttons.add(
+        new JButtonBuilder(I18n.text("startup.SetupPanel.quickSetup.everyoneHuman"))
+            .actionListener(() -> playerRows.forEach(PlayerSelectorRow::setDefaultPlayerType))
+            .build());
+    panel.add(
+        buttons,
+        new GridBagConstraints(
+            0,
+            1,
+            GridBagConstraints.REMAINDER,
+            1,
+            0,
+            0,
+            GridBagConstraints.WEST,
+            GridBagConstraints.NONE,
+            new Insets(5, -3, 8, 0),
+            0,
+            0));
+    SwingComponents.redraw(panel);
+  }
+
   public void layoutPlayerComponents(
       final JPanel panel, final List<PlayerSelectorRow> playerRows, final GameState data) {
     panel.removeAll();
     playerRows.clear();
     panel.setLayout(new GridBagLayout());
     if (data == null) {
-      panel.add(new JLabel(I18n.text("startup.SetupPanel.noGameSelected.Lbl")));
+      final GridBagConstraints left = new GridBagConstraints();
+      left.weightx = 1;
+      left.anchor = GridBagConstraints.WEST;
+      panel.add(new JLabel(I18n.text("startup.SetupPanel.noGameSelected.Lbl")), left);
       return;
     }
 
@@ -130,7 +212,8 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             0));
 
     int gridX = 0;
-    int gridY = 2;
+    // the row below the heading is for the quick setup
+    int gridY = 3;
     if (!playersThatMayBeDisabled.isEmpty()
         || playersEnablementListing.containsValue(Boolean.FALSE)) {
       final JLabel enableLabel = columnHeading(I18n.text("startup.SetupPanel.enable.Lbl"));
@@ -179,11 +262,10 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
             new Insets(0, 5, 5, 0),
             0,
             0));
-    final PlayerTypes playerTypes = new PlayerTypes(HeadedPlayerTypes.getPlayerTypes());
-    final JComboBox<String> setAllTypes = new JComboBox<>(playerTypes.getAvailablePlayerLabels());
-    setAllTypes.setRenderer(new PlayerTypeLabelRenderer());
-    setAllTypes.insertItemAt(SET_ALL_DEFAULT_LABEL, 0);
-    setAllTypes.setSelectedIndex(-1);
+    final JComboBox<String> setAllTypes =
+        newSetAllTypes(
+            type -> playerRows.forEach(row -> row.setPlayerType(type)),
+            () -> playerRows.forEach(PlayerSelectorRow::setDefaultPlayerType));
     panel.add(
         setAllTypes,
         new GridBagConstraints(
@@ -288,17 +370,6 @@ public abstract class SetupPanel extends JPanel implements SetupModel {
           showIncomeAdjustments(incomeAdjustmentsToggle, incomeHeadings, playerRows);
         });
 
-    setAllTypes.addActionListener(
-        e -> {
-          final String selectedType = (String) setAllTypes.getSelectedItem();
-          if (selectedType != null) {
-            if (SET_ALL_DEFAULT_LABEL.equals(selectedType)) {
-              playerRows.forEach(PlayerSelectorRow::setDefaultPlayerType);
-            } else {
-              playerRows.forEach(row -> row.setPlayerType(selectedType));
-            }
-          }
-        });
     SwingComponents.redraw(panel);
   }
 

@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import org.triplea.domain.data.UserName;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.game.client.HeadedGameRunner;
@@ -121,6 +122,20 @@ public class HeadedLaunchAction implements LaunchAction {
   @Override
   public WatcherThreadMessaging createThreadMessaging() {
     return new HeadedWatcherThreadMessaging(ui);
+  }
+
+  @Override
+  public void onHostingStoppedByLobby() {
+    SwingUtilities.invokeLater(
+        () -> {
+          // first, as the host could leave the message open
+          MainFrame.leaveNetworkGame();
+          // still hidden if the game was running
+          JOptionPane.getFrameForComponent(ui).setVisible(true);
+          JOptionPane.showMessageDialog(
+              JOptionPane.getFrameForComponent(ui),
+              I18n.text("setup.HeadedLaunchAction.hostingStoppedByLobby"));
+        });
   }
 
   @Override

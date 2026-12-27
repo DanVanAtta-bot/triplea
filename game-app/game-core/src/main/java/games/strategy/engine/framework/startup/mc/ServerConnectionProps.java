@@ -1,6 +1,8 @@
 package games.strategy.engine.framework.startup.mc;
 
+import java.net.URI;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,5 +25,11 @@ public class ServerConnectionProps {
   /**
    * Password to use to connect to the remotely hosted game, this is set by the host of the game.
    */
-  private final char[] password;
+  @Nullable private final char[] password;
+
+  /** The lobby that lists the game; null if the game is not listed. */
+  @Nullable private final URI lobbyUri;
+
+  /** Shown beside the game in the lobby. */
+  @Nonnull @Builder.Default private final String comments = "";
 }

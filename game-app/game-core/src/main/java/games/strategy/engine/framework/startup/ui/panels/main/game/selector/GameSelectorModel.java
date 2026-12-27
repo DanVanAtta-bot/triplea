@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Observable;
@@ -48,6 +49,12 @@ public class GameSelectorModel extends Observable implements GameSelector {
 
   /** The game XML {@link #gameData} was parsed from; null for a save or data from a host. */
   @Nullable private GameXml gameXml;
+
+  /**
+   * The options of the game that a joined host has chosen, as {@code
+   * GameProperties.readEditableProperties} reads them; empty unless the player joined a host.
+   */
+  @Getter private byte[] hostGameOptions = new byte[0];
 
   @Getter private boolean canSelect = true;
   @Getter private boolean hostIsHeadlessBot = false;
@@ -189,6 +196,17 @@ public class GameSelectorModel extends Observable implements GameSelector {
     notifyObs();
   }
 
+  /** Does nothing for a player who has left the host meanwhile. */
+  public void setHostGameOptions(final byte[] options) {
+    synchronized (this) {
+      if (canSelect || Arrays.equals(options, hostGameOptions)) {
+        return;
+      }
+      hostGameOptions = options;
+    }
+    notifyObs();
+  }
+
   public String getFileName() {
     return Optional.ofNullable(fileName).orElse("-");
   }
@@ -207,6 +225,7 @@ public class GameSelectorModel extends Observable implements GameSelector {
       }
       gameData = data;
       gameXml = xml;
+      hostGameOptions = new byte[0];
     }
     notifyObs();
   }

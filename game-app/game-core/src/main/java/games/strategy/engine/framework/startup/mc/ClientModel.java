@@ -43,6 +43,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +68,10 @@ public class ClientModel implements IMessengerErrorListener {
   private Messengers messengers;
   private IClientMessenger messenger;
   @Getter private ChatModel chatModel;
+
+  /** The host and the name to join it under; null until the player has chosen them. */
+  @Getter @Nullable private ClientProps connectionProps;
+
   private ClientGame game;
   private boolean hostIsHeadlessBot = false;
   // we set the game data to be null, since we are a client game, and the game data lives on the
@@ -89,6 +94,7 @@ public class ClientModel implements IMessengerErrorListener {
         }
       };
   private Map<String, Boolean> playersEnabledListing = new HashMap<>();
+  private Map<String, String> hostPlayerTypes = new HashMap<>();
   private Collection<String> playersAllowedToBeDisabled = new HashSet<>();
   private Map<String, Collection<String>> playerNamesAndAlliancesInTurnOrder =
       new LinkedHashMap<>();
@@ -173,11 +179,18 @@ public class ClientModel implements IMessengerErrorListener {
   public boolean createClientMessenger() {
     gameDataOnStartup = gameSelectorModel.getGameData();
     gameSelectorModel.setCanSelect(false);
-    // load in the saved name!
-    final ClientProps props = getProps().orElse(null);
-    if (props == null) {
-      return false;
-    }
+    return getProps().map(this::connect).orElse(false);
+  }
+
+  /** As {@link #createClientMessenger()}, to a host that is known already. */
+  public boolean createClientMessenger(final ClientProps props) {
+    gameDataOnStartup = gameSelectorModel.getGameData();
+    gameSelectorModel.setCanSelect(false);
+    return connect(props);
+  }
+
+  private boolean connect(final ClientProps props) {
+    connectionProps = props;
     ClientSetting.playerName.setValueAndFlush(props.getName());
     final int port = props.getPort();
     if (port >= 65_536 || port <= 0) {
@@ -352,11 +365,24 @@ public class ClientModel implements IMessengerErrorListener {
         .exceptionally(e -> log.warn("Network communication error", e));
   }
 
+  /** The label of the type that plays each of the host's nations, eg an AI. */
+  public synchronized Map<String, String> getHostPlayerTypes() {
+    return new HashMap<>(hostPlayerTypes);
+  }
+
+  /** Asks the host for the options of the game, to show them. */
+  public void refreshHostGameOptions() {
+    AsyncRunner.runAsync(
+            () -> gameSelectorModel.setHostGameOptions(getServerStartup().getGameOptions()))
+        .exceptionally(e -> log.info("Could not get the game options", e));
+  }
+
   private void internalPlayerListingChanged(final PlayerListing listing) {
     gameSelectorModel.clearDataButKeepGameInfo(listing.getGameName(), listing.getGameRound());
     synchronized (this) {
       playersToNodes = listing.getPlayerToNodeListing();
       playersEnabledListing = listing.getPlayersEnabledListing();
+      hostPlayerTypes = listing.getLocalPlayerTypes();
       playersAllowedToBeDisabled = listing.getPlayersAllowedToBeDisabled();
       playerNamesAndAlliancesInTurnOrder = listing.getPlayerNamesAndAlliancesInTurnOrder();
     }

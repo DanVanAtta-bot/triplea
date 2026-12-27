@@ -2,12 +2,14 @@ package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
 import com.formdev.flatlaf.util.UIScale;
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.data.properties.IEditableProperty;
 import games.strategy.engine.data.properties.PropertiesUi;
 import games.strategy.engine.framework.I18n;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,16 +24,18 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.Border;
+import lombok.extern.slf4j.Slf4j;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingAction;
 
 /**
  * Side panel of the game staging screens listing the selected game's options, to edit in place. It
- * is hidden for a player who joined a host, as the host does not send the options. Its preferred
- * width fits every label and editor unwrapped, and its minimum keeps the heading and every editor
- * in view; the staging screen sizes it in between.
+ * shows the host's options, not to edit, to a player who joined a host. Its preferred width fits
+ * every label and editor unwrapped, and its minimum keeps the heading and every editor in view; the
+ * staging screen sizes it in between.
  */
+@Slf4j
 public final class GameOptionsPanel extends JPanel {
   private static final long serialVersionUID = 4185472381096462011L;
 
@@ -51,6 +55,7 @@ public final class GameOptionsPanel extends JPanel {
 
   @Nullable private GameData originalValuesOf;
   @Nullable private GameData shownData;
+  private byte[] shownHostOptions = new byte[0];
 
   GameOptionsPanel(final GameSelectorModel model) {
     this.model = model;
@@ -91,7 +96,7 @@ public final class GameOptionsPanel extends JPanel {
     }
     SwingAction.invokeNowOrLater(
         () -> {
-          if (model.getGameData() != shownData) {
+          if (model.getGameData() != shownData || model.getHostGameOptions() != shownHostOptions) {
             rebuild();
           }
         });
@@ -104,19 +109,35 @@ public final class GameOptionsPanel extends JPanel {
 
   private void rebuild() {
     shownData = model.getGameData();
+    shownHostOptions = model.getHostGameOptions();
     final List<IEditableProperty<?>> properties =
-        shownData == null ? List.of() : shownData.getProperties().getEditableProperties();
+        shownData == null
+            ? readHostOptions(shownHostOptions)
+            : shownData.getProperties().getEditableProperties();
+    reset.setVisible(shownData != null);
     setVisible(!properties.isEmpty());
     reset.setToolTipText(
         shownData != null && shownData.getSaveGameFileName().isPresent()
             ? I18n.text("setup.GameOptionsPanel.reset.saveGame.Tltp")
             : I18n.text("setup.GameOptionsPanel.reset.Tltp"));
     final JComponent view =
-        properties.isEmpty() ? null : PropertiesUi.singleColumn(shownData.getProperties());
+        properties.isEmpty() ? null : PropertiesUi.singleColumn(properties, shownData != null);
     scroll.setViewportView(view);
     fitToContent();
     revalidate();
     repaint();
+  }
+
+  private static List<IEditableProperty<?>> readHostOptions(final byte[] options) {
+    if (options.length == 0) {
+      return List.of();
+    }
+    try {
+      return GameProperties.readEditableProperties(options);
+    } catch (final IOException | ClassCastException e) {
+      log.info("Could not read the host's game options", e);
+      return List.of();
+    }
   }
 
   /** The values {@code data} opened with, the ones {@code Reset} restores. */

@@ -53,6 +53,10 @@ class ReconnectOverlay {
   void show(final int attempt) {
     SwingUtilities.invokeLater(
         () -> {
+          // not on top of a game
+          if (!dialog.getOwner().isVisible()) {
+            return;
+          }
           messageLabel.setText(I18n.text("lobby.ReconnectOverlay.message", attempt));
           dialog.pack();
           if (!dialog.isVisible()) {

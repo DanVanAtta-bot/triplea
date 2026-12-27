@@ -11,7 +11,9 @@ import java.awt.Component;
 import java.awt.Container;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +77,46 @@ class SetupPanelTest {
     SwingUtilities.invokeAndWait(() -> gameSelectorModel.setGameData(data));
 
     assertThat(incomeEditors(panel)).isNotEmpty().allMatch(Component::isVisible);
+  }
+
+  @Test
+  void quickSetupLeavesTheOtherSideToTheAi() {
+    final GameData data = new GameData();
+    for (final String nation : List.of("Germans", "Japanese", "Russians", "British")) {
+      addPlayer(data, nation, 100, 0);
+      data.getAllianceTracker()
+          .addToAlliance(
+              data.getPlayerList().getPlayerId(nation),
+              nation.equals("Germans") || nation.equals("Japanese") ? "Axis" : "Allies");
+    }
+    gameSelectorModel.setGameData(data);
+    final LocalSetupPanel panel = new LocalSetupPanel(gameSelectorModel);
+
+    button(panel, "Play Allies").doClick();
+    assertThat(chosenTypes(panel))
+        .containsExactly(
+            PlayerTypes.PRO_AI.getLabel(), PlayerTypes.PRO_AI.getLabel(), "Human", "Human");
+
+    button(panel, "Everyone Human").doClick();
+    assertThat(chosenTypes(panel)).containsOnly("Human");
+  }
+
+  private static JButton button(final Container panel, final String text) {
+    return descendants(panel).stream()
+        .filter(JButton.class::isInstance)
+        .map(JButton.class::cast)
+        .filter(button -> button.getText().equals(text))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  /** Of the nations, so without the choice that sets all of them. */
+  private static List<Object> chosenTypes(final Container panel) {
+    return descendants(panel).stream()
+        .filter(JComboBox.class::isInstance)
+        .map(comboBox -> ((JComboBox<?>) comboBox).getSelectedItem())
+        .filter(Objects::nonNull)
+        .toList();
   }
 
   private static void addPlayer(

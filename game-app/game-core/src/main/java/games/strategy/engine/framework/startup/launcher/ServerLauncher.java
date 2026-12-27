@@ -281,12 +281,17 @@ public class ServerLauncher implements ILauncher {
     }
   }
 
+  /** Ends the game, also while it is being launched. */
+  public void stop() {
+    abortLaunch = true;
+    stopGame();
+  }
+
   private void stopGame() {
-    if (!gameStopped) {
+    // without a game yet, the aborted launch stops it later
+    if (!gameStopped && serverGame != null) {
       gameStopped = true;
-      if (serverGame != null) {
-        serverGame.stopGame();
-      }
+      serverGame.stopGame();
     }
   }
 

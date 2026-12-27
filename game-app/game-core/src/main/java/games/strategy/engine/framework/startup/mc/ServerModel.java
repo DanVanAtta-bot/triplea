@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.startup.mc;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static games.strategy.engine.framework.CliProperties.LOBBY_GAME_COMMENTS;
 import static games.strategy.engine.framework.CliProperties.LOBBY_URI;
 import static games.strategy.engine.framework.CliProperties.SERVER_PASSWORD;
 import static games.strategy.engine.framework.CliProperties.TRIPLEA_NAME;
@@ -101,6 +102,10 @@ public class ServerModel extends Observable implements IConnectionChangeListener
   private final GameSelectorModel gameSelectorModel;
   private final LaunchAction launchAction;
   @Getter private ChatModel chatModel;
+
+  /** How the game is hosted; null until {@link #initialize} got that far. */
+  @Getter @Nullable private ServerConnectionProps connectionProps;
+
   private ChatController chatController;
   private final Map<String, PlayerTypes.Type> localPlayerTypes = new HashMap<>();
   // while our server launcher is not null, delegate new/lost connections to it
@@ -117,9 +122,16 @@ public class ServerModel extends Observable implements IConnectionChangeListener
     this.launchAction = launchAction;
   }
 
+  /** Starts hosting. Asks the player how, unless the system properties say it. */
   public boolean initialize() {
     this.gameSelectorModel.addObserver(gameSelectorObserver);
     return getServerProps().map(this::createServerMessenger).orElse(false);
+  }
+
+  /** Starts hosting. Returns false if that fails, which the player has been told by then. */
+  public boolean initialize(final ServerConnectionProps props) {
+    this.gameSelectorModel.addObserver(gameSelectorObserver);
+    return createServerMessenger(props);
   }
 
   static RemoteName getObserverWaitingToStartName(final INode node) {
@@ -137,6 +149,16 @@ public class ServerModel extends Observable implements IConnectionChangeListener
     Optional.ofNullable(messengers).ifPresent(Messengers::shutDown);
     Optional.ofNullable(chatModel).ifPresent(ChatModel::cancel);
     Optional.ofNullable(gameRelayServer).ifPresent(GameRelayServer::stop);
+    Optional.ofNullable(gameToLobbyConnection).ifPresent(GameToLobbyConnection::close);
+  }
+
+  /** Ends the game, if one is running, and hosting, because the lobby demands it. */
+  private void stopHosting() {
+    final ServerLauncher launcher = serverLauncher;
+    if (launcher != null) {
+      launcher.stop();
+    }
+    launchAction.onHostingStoppedByLobby();
   }
 
   public void setRemoteModelListener(final @Nullable IRemoteModelListener listener) {
@@ -218,12 +240,16 @@ public class ServerModel extends Observable implements IConnectionChangeListener
                   Optional.ofNullable(System.getProperty(SERVER_PASSWORD))
                       .map(String::toCharArray)
                       .orElse(null))
+              .lobbyUri(
+                  Optional.ofNullable(System.getProperty(LOBBY_URI)).map(URI::create).orElse(null))
+              .comments(System.getProperty(LOBBY_GAME_COMMENTS, ""))
               .build());
     }
     return launchAction.getFallbackConnection(this::cancel);
   }
 
   private boolean createServerMessenger(final ServerConnectionProps props) {
+    connectionProps = props;
     try {
       this.serverMessenger =
           ClientSetting.useWebsocketTransport.getValue().orElse(false)
@@ -263,14 +289,18 @@ public class ServerModel extends Observable implements IConnectionChangeListener
           launchAction.getStartupRemote(new DefaultServerModelView()), SERVER_REMOTE_NAME);
 
       if (serverMessenger instanceof ServerMessenger socketMessenger
-          && System.getProperty(LOBBY_URI) != null) {
-        final URI lobbyUri = URI.create(System.getProperty(LOBBY_URI));
+          && props.getLobbyUri() != null) {
+        final URI lobbyUri = props.getLobbyUri();
         final GameHostingResponse gameHostingResponse =
             GameHostingClient.newClient(lobbyUri).sendGameHostingRequest();
 
         lobbyWatcherThread =
             new LobbyWatcherThread(
-                gameSelectorModel, serverMessenger, launchAction.createThreadMessaging());
+                gameSelectorModel,
+                serverMessenger,
+                launchAction.createThreadMessaging(),
+                props.getComments(),
+                props.getPassword() != null && props.getPassword().length > 0);
 
         gameToLobbyConnection =
             new GameToLobbyConnection(lobbyUri, gameHostingResponse, launchAction::handleError);
@@ -290,7 +320,7 @@ public class ServerModel extends Observable implements IConnectionChangeListener
               if (shutdownServerMessage
                   .getGameId()
                   .equals(lobbyWatcherThread.getGameId().orElse(""))) {
-                ExitStatus.SUCCESS.exit();
+                stopHosting();
               }
             });
 
@@ -327,7 +357,7 @@ then check your firewall rules.""",
   /** Hosts through a relay in this process, on the port that sockets would use. */
   private IServerMessenger createRelayMessenger(final ServerConnectionProps props)
       throws IOException {
-    if (System.getProperty(LOBBY_URI) != null) {
+    if (props.getLobbyUri() != null) {
       log.warn(
           "Games hosted with the websocket transport are not listed in the lobby. Turn off the "
               + "setting 'Use Websocket Transport (Beta)' to host a lobby game.");

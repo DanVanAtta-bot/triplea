@@ -46,6 +46,8 @@ public class MainMenu extends JPanel {
   private static final int PRIMARY_FONT_INCREASE = 10;
   private static final int SECONDARY_FONT_INCREASE = 4;
 
+  private final HeadedServerSetupModel model;
+  private final JButton currentGame;
   private final JButton online;
   private final JButton local;
   private final JButton forum;
@@ -56,6 +58,12 @@ public class MainMenu extends JPanel {
 
   public MainMenu(final HeadedServerSetupModel model, final Runnable quitAction) {
     super(new BorderLayout());
+    this.model = model;
+    currentGame =
+        newWayToPlay(
+            "startup.SetupPanelModel.btn.CurrentGame.Lbl",
+            "startup.SetupPanelModel.btn.CurrentGame.Tltp",
+            model::returnToNetworkGame);
     online =
         newWayToPlay(
             "startup.SetupPanelModel.btn.PlayOnline.Lbl",
@@ -121,18 +129,18 @@ public class MainMenu extends JPanel {
     setBorder(
         BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 0, 1, UIManager.getColor("Separator.foreground")),
-            BorderFactory.createEmptyBorder(24, 12, 24, 12)));
+            BorderFactory.createEmptyBorder(12, 12, 12, 12)));
     final JLabel logo =
         new JLabel(
             new ImageIcon(EngineImageLoader.loadImage("launch_screens", "triplea-logo.png")));
-    logo.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.INDENT, 24, 0));
+    logo.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.INDENT, 8, 0));
     logo.setHorizontalAlignment(SwingConstants.LEADING);
     add(logo, BorderLayout.NORTH);
     // low windows can't hold all entries
     final JScrollPane entries =
         new JScrollPane(
             newEntryColumn(
-                List.of(online, local),
+                List.of(currentGame, online, local),
                 List.of(forum, email, host, connect),
                 newToolButtons(quitAction)),
             ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -190,6 +198,11 @@ public class MainMenu extends JPanel {
 
   /** Lights the entry that leads to the screen, none on the welcome screen. */
   public void showCurrent(final SetupPanel screen) {
+    currentGame.setSelected(screen.getChatModel() != null);
+    currentGame.setVisible(model.hasNetworkGame());
+    // another game would end the one that others may have joined
+    List.of(local, forum, email, host, connect)
+        .forEach(button -> button.setEnabled(!model.isInNetworkGame()));
     online.setSelected(screen instanceof LobbyPanel || isShowing(screen, Tool.LOGIN));
     local.setSelected(screen instanceof LocalSetupPanel);
     forum.setSelected(screen instanceof PbfSetupPanel);

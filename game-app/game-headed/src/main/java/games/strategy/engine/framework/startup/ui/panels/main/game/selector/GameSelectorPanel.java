@@ -252,10 +252,12 @@ public final class GameSelectorPanel extends JPanel implements Observer {
               I18n.text("setup.GameSelectorPanel.loadedSaveGame", model.getFileName()));
           saveGameText.setVisible(!isUnset(model.getFileName()));
           final GameData gameData = model.getGameData();
-          if (gameData == null) {
+          if (gameData != null) {
+            mapThumbnail.showMapOf(gameData);
+          } else if (isUnset(gameName)) {
             mapThumbnail.clear();
           } else {
-            mapThumbnail.showMapOf(gameData);
+            mapThumbnail.showMapOfGame(gameName);
           }
 
           final boolean canChangeHostBotGameData = canChangeHostBotGameData();

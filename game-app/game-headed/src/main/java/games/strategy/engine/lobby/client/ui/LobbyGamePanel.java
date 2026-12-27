@@ -2,8 +2,8 @@ package games.strategy.engine.lobby.client.ui;
 
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.auto.update.EngineVersionCheck;
-import games.strategy.engine.framework.GameProcess;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.startup.mc.ClientModel.ClientProps;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.action.ShowPlayersAction;
 import games.strategy.net.NetworkVersion;
@@ -13,6 +13,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.event.MouseEvent;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -44,6 +45,13 @@ class LobbyGamePanel extends JPanel {
   private final LobbyGameListingModel gameListingModel;
   private final LoginResult loginResult;
   private final transient Runnable hostGame;
+  private final transient Consumer<ClientProps> joinGame;
+  private final JButton hostGameButton;
+
+  /** Says why no game can be hosted or joined right now. */
+  private final JLabel gameState = new JLabel();
+
+  private boolean canStartGame = true;
   private final JTable gameTable;
 
   LobbyGamePanel(
@@ -51,14 +59,16 @@ class LobbyGamePanel extends JPanel {
       final LoginResult loginResult,
       final LobbyGameTableModel lobbyGameTableModel,
       final LobbyGameListingModel gameListingModel,
-      final Runnable hostGame) {
+      final Runnable hostGame,
+      final Consumer<ClientProps> joinGame) {
+    this.joinGame = joinGame;
     this.parent = parent;
     this.hostGame = hostGame;
     this.loginResult = loginResult;
     this.gameTableModel = lobbyGameTableModel;
     this.gameListingModel = gameListingModel;
 
-    final JButton hostGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.hostGame"));
+    hostGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.hostGame"));
     joinGameButton = new JButton(I18n.text("lobby.LobbyGamePanel.joinGame"));
 
     gameTable =
@@ -113,7 +123,7 @@ class LobbyGamePanel extends JPanel {
         .addListSelectionListener(
             e -> {
               final boolean selected = gameTable.getSelectedRow() >= 0;
-              joinGameButton.setEnabled(selected);
+              joinGameButton.setEnabled(selected && canStartGame);
             });
     gameTable.addMouseListener(
         new MouseListenerBuilder()
@@ -201,11 +211,24 @@ class LobbyGamePanel extends JPanel {
     final JToolBar toolBar = new JToolBar();
     toolBar.add(hostGameButton);
     toolBar.add(joinGameButton);
+    toolBar.addSeparator();
+    toolBar.add(gameState);
     toolBar.setFloatable(false);
     add(toolBar, BorderLayout.SOUTH);
 
-    hostGameButton.addActionListener(e -> hostGame.run());
+    hostGameButton.addActionListener(e -> hostGame());
     joinGameButton.addActionListener(e -> joinGame());
+  }
+
+  void setGameState(final boolean isConnecting, final boolean isInGame) {
+    canStartGame = !isConnecting && !isInGame;
+    hostGameButton.setEnabled(canStartGame);
+    joinGameButton.setEnabled(canStartGame && gameTable.getSelectedRow() >= 0);
+    if (isConnecting) {
+      gameState.setText(I18n.text("lobby.LobbyGamePanel.connecting"));
+    } else {
+      gameState.setText(isInGame ? I18n.text("lobby.LobbyGamePanel.inGame") : "");
+    }
   }
 
   private void mouseClicked(final MouseEvent mouseEvent) {
@@ -251,7 +274,7 @@ class LobbyGamePanel extends JPanel {
 
     List.of(
             SwingAction.of(I18n.text("lobby.LobbyGamePanel.joinGame"), this::joinGame),
-            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), hostGame::run),
+            SwingAction.of(I18n.text("lobby.LobbyGamePanel.hostGame"), this::hostGame),
             ShowPlayersAction.builder()
                 .parentWindow(parent)
                 .gameIdSelection(() -> game)
@@ -272,9 +295,15 @@ class LobbyGamePanel extends JPanel {
     return menu;
   }
 
+  private void hostGame() {
+    if (canStartGame) {
+      hostGame.run();
+    }
+  }
+
   private void joinGame() {
     final int selectedIndex = gameTable.getSelectedRow();
-    if (selectedIndex == -1) {
+    if (selectedIndex == -1 || !canStartGame) {
       return;
     }
     // we sort the table, so get the correct index
@@ -284,8 +313,6 @@ class LobbyGamePanel extends JPanel {
       return;
     }
     if (description.getStatus() == GameDescription.GameStatus.LAUNCHING) {
-      // GameProcess.joinGame silently no-ops on a launching game; tell the user why so they
-      // don't re-click into a dead action believing the click missed.
       JOptionPane.showMessageDialog(
           JOptionPane.getFrameForComponent(this),
           I18n.text("lobby.LobbyGamePanel.gameStarting.message"),
@@ -293,7 +320,12 @@ class LobbyGamePanel extends JPanel {
           JOptionPane.INFORMATION_MESSAGE);
       return;
     }
-    GameProcess.joinGame(description, loginResult.getUsername());
+    joinGame.accept(
+        ClientProps.builder()
+            .host(description.getHostedBy().getAddress().getHostAddress())
+            .port(description.getHostedBy().getPort())
+            .name(loginResult.getUsername().getValue())
+            .build());
   }
 
   private void bootGame(final String gameId) {

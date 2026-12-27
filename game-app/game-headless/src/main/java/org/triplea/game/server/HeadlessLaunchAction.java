@@ -33,6 +33,7 @@ import org.triplea.game.chat.ChatModel;
 import org.triplea.game.server.debug.ChatAppender;
 import org.triplea.java.ThreadRunner;
 import org.triplea.sound.HeadlessSoundChannel;
+import org.triplea.util.ExitStatus;
 
 @Slf4j
 public class HeadlessLaunchAction implements LaunchAction {
@@ -137,6 +138,11 @@ public class HeadlessLaunchAction implements LaunchAction {
   @Override
   public boolean shouldMinimizeExpensiveAiUse() {
     return true;
+  }
+
+  @Override
+  public void onHostingStoppedByLobby() {
+    ExitStatus.SUCCESS.exit();
   }
 
   @Override

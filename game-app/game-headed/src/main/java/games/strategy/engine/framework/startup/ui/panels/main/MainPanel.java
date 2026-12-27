@@ -90,6 +90,10 @@ public class MainPanel extends JPanel {
   private final JSplitPane chatSplit;
   private final JPanel chatPanelHolder = new JPanelBuilder().height(62).borderLayout().build();
   private final MainMenu mainMenu;
+
+  /** Everything beside the main menu. */
+  private final JPanel content = new JPanel(new BorderLayout());
+
   private final JPanel buttonsPanel;
   private SetupPanel gameSetupPanel;
   @Getter private final GameSelectorPanel gameSelectorPanel;
@@ -177,13 +181,12 @@ public class MainPanel extends JPanel {
     if (chatModel instanceof ChatPanel) {
       addChat((ChatPanel) chatModel);
     } else {
-      add(mainPanel, BorderLayout.CENTER);
+      content.add(mainPanel, BorderLayout.CENTER);
     }
 
     playButton.putClientProperty(FlatClientProperties.STYLE_CLASS, "primary");
     startBlockedReason.setForeground(UIManager.getColor("Label.disabledForeground"));
-    final JPanel navigation =
-        new JPanelBuilder().add(playButton).add(backButton).build();
+    final JPanel navigation = new JPanelBuilder().add(playButton).add(backButton).build();
     // the reason sits left of Play; an equally wide strut on the right keeps the buttons centred
     buttonsPanel = new JPanel(new GridBagLayout());
     buttonsPanel.add(
@@ -196,7 +199,8 @@ public class MainPanel extends JPanel {
     buttonsPanel.add(
         startBlockedReasonBalance, new GridBagConstraintsBuilder(2, 0).weightX(1).build());
     buttonsPanel.setBorder(SectionHeader.ruleAbove());
-    add(buttonsPanel, BorderLayout.SOUTH);
+    content.add(buttonsPanel, BorderLayout.SOUTH);
+    add(content, BorderLayout.CENTER);
     add(mainMenu, BorderLayout.WEST);
     setPreferredSize(initialSize);
     updatePlayButtonState();
@@ -299,19 +303,23 @@ public class MainPanel extends JPanel {
   }
 
   private void addChat(final Component chatComponent) {
-    remove(mainPanel);
-    remove(chatSplit);
+    content.remove(mainPanel);
+    content.remove(chatSplit);
     chatPanelHolder.removeAll();
 
     chatPanelHolder.setBorder(SectionHeader.ruleAbove());
     chatPanelHolder.add(chatComponent, BorderLayout.CENTER);
     chatSplit.setTopComponent(mainPanel);
     chatSplit.setBottomComponent(chatPanelHolder);
-    add(chatSplit, BorderLayout.CENTER);
+    content.add(chatSplit, BorderLayout.CENTER);
   }
 
   /** This method will 'change' screens, swapping out one setup panel for another. */
   public void setSetupPanel(final SetupPanel panel) {
+    mainMenu.showCurrent(panel);
+    if (panel == gameSetupPanel) {
+      return;
+    }
     if (gameSetupPanel != null) {
       gameSetupPanel.setPanelChangedListener(null);
     }
@@ -326,10 +334,11 @@ public class MainPanel extends JPanel {
     gameSelectorPanel.setVisible(!isMenu);
     showGameOptions();
     buttonsPanel.setVisible(!isMenu);
-    mainMenu.showCurrent(panel);
-    // a stray click in the menu must not close a game that others have joined
-    mainMenu.setVisible(panel.getChatModel() == null);
     backButton.setVisible(backAction.get().isPresent());
+    backButton.setText(
+        panel.getChatModel() == null
+            ? I18n.text("startup.MainPanel.btn.Back.Lbl")
+            : I18n.text("startup.MainPanel.btn.LeaveGame.Lbl"));
 
     gameSetupPanelHolder.removeAll();
     if (isMenu) {
@@ -356,8 +365,8 @@ public class MainPanel extends JPanel {
         .ifPresentOrElse(
             this::addChat,
             () -> {
-              remove(chatSplit);
-              add(mainPanel);
+              content.remove(chatSplit);
+              content.add(mainPanel);
             });
 
     revalidate();

@@ -46,11 +46,13 @@ public class PropertiesUi extends JPanel {
   }
 
   private PropertiesUi(
-      final List<? extends IEditableProperty<?>> properties, final SingleColumnLayout layout) {
+      final List<? extends IEditableProperty<?>> properties,
+      final boolean editable,
+      final SingleColumnLayout layout) {
     setLayout(layout);
     for (final IEditableProperty<?> property : properties) {
       final String name = GamePropertyNames.getDisplayName(property.getName());
-      final JComponent item = PropertyEditorFactory.newEditorComponent(property);
+      final JComponent item = component(property, editable);
       final String tooltip = property.getDescription();
       if (tooltip != null && !tooltip.isEmpty()) {
         item.setToolTipText(tooltip);
@@ -75,8 +77,9 @@ public class PropertiesUi extends JPanel {
    * Lays out every property in one column for a side panel of any width: it takes the width of the
    * scroll pane it sits in, and long names wrap onto more lines instead of scrolling sideways.
    */
-  public static PropertiesUi singleColumn(final GameProperties gameProperties) {
-    return new SingleColumn(gameProperties.getEditableProperties());
+  public static PropertiesUi singleColumn(
+      final List<? extends IEditableProperty<?>> properties, final boolean editable) {
+    return new SingleColumn(properties, editable);
   }
 
   private static JComponent component(final IEditableProperty<?> property, final boolean editable) {
@@ -133,8 +136,8 @@ public class PropertiesUi extends JPanel {
   private static final class SingleColumn extends PropertiesUi implements Scrollable {
     private static final long serialVersionUID = -2236405834611095310L;
 
-    SingleColumn(final List<? extends IEditableProperty<?>> properties) {
-      super(properties, new SingleColumnLayout());
+    SingleColumn(final List<? extends IEditableProperty<?>> properties, final boolean editable) {
+      super(properties, editable, new SingleColumnLayout());
     }
 
     @Override
