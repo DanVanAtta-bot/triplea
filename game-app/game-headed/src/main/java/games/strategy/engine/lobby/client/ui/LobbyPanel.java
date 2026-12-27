@@ -1,0 +1,119 @@
+package games.strategy.engine.lobby.client.ui;
+
+import games.strategy.engine.chat.ChatMessagePanel;
+import games.strategy.engine.chat.ChatMessagePanel.ChatSoundProfile;
+import games.strategy.engine.chat.ChatPlayerPanel;
+import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.startup.ui.MenuPanel;
+import games.strategy.triplea.ui.menubar.LobbyMenu;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.util.List;
+import java.util.Optional;
+import javax.swing.BorderFactory;
+import javax.swing.JFrame;
+import javax.swing.JSplitPane;
+import javax.swing.SwingUtilities;
+import org.triplea.http.client.web.socket.WebSocket;
+import org.triplea.sound.ClipPlayer;
+import org.triplea.swing.DialogBuilder;
+
+/**
+ * The lobby, beside the main menu. The player stays in the lobby while other screens are shown,
+ * until they leave it or the connection ends.
+ */
+public class LobbyPanel extends MenuPanel {
+  private static final long serialVersionUID = -388371674076362572L;
+
+  private final transient LobbyModel lobbyModel;
+  private final transient ReconnectOverlay reconnectOverlay;
+  private final transient Runnable onLeft;
+  private final ChatMessagePanel chatMessagePanel;
+  private boolean left;
+
+  /**
+   * @param onLeft Runs once the player is no longer in the lobby.
+   */
+  public LobbyPanel(final JFrame parent, final LobbyModel lobbyModel, final Runnable onLeft) {
+    super(List.of(), List.of());
+    this.lobbyModel = lobbyModel;
+    this.onLeft = onLeft;
+    setBorder(BorderFactory.createEmptyBorder());
+
+    final var loginResult = lobbyModel.getLoginResult();
+    final var connection = lobbyModel.getConnection();
+
+    add(new LobbyMenu(parent, loginResult, connection, this::leave), BorderLayout.NORTH);
+    connection.addConnectionClosedListener(() -> SwingUtilities.invokeLater(this::leave));
+    final var gameListingModel = lobbyModel.getGameListingModel();
+    reconnectOverlay = new ReconnectOverlay(parent, this::leave);
+    connection.addReconnectionListener(
+        new WebSocket.ReconnectionHandler() {
+          @Override
+          public void onReconnecting(final int attempt) {
+            reconnectOverlay.show(attempt);
+          }
+
+          @Override
+          public void onReconnected() {
+            gameListingModel.refresh();
+            reconnectOverlay.dismiss();
+          }
+        });
+    connection.addConnectionTerminatedListener(
+        reason ->
+            SwingUtilities.invokeLater(
+                () -> {
+                  reconnectOverlay.dismiss();
+                  DialogBuilder.builder()
+                      .parent(parent)
+                      .title(I18n.text("lobby.LobbyPanel.connectionClosed.title"))
+                      .errorMessage(I18n.text("lobby.LobbyPanel.connectionClosed", reason))
+                      .showDialog();
+                  leave();
+                }));
+
+    chatMessagePanel =
+        new ChatMessagePanel(lobbyModel.getChat(), ChatSoundProfile.LOBBY, new ClipPlayer());
+    Optional.ofNullable(loginResult.getLoginMessage())
+        .ifPresent(chatMessagePanel::addServerMessage);
+
+    final ChatPlayerPanel chatPlayers = new ChatPlayerPanel(lobbyModel.getChat());
+    chatPlayers.setPreferredSize(new Dimension(200, 300));
+    chatPlayers.addActionFactory(
+        clickedChatter ->
+            LobbyPlayerActions.buildFor(parent, loginResult, clickedChatter, connection));
+
+    final var tableModel = new LobbyGameTableModel(loginResult.isModerator(), gameListingModel);
+    final LobbyGamePanel gamePanel =
+        new LobbyGamePanel(parent, loginResult, tableModel, gameListingModel);
+
+    // small enough for the smallest main window; the split panes hand out the rest
+    gamePanel.setPreferredSize(new Dimension(300, 100));
+    chatMessagePanel.setPreferredSize(new Dimension(300, 200));
+    final JSplitPane leftSplit =
+        new JSplitPane(JSplitPane.VERTICAL_SPLIT, gamePanel, chatMessagePanel);
+    leftSplit.setResizeWeight(0.5);
+    final JSplitPane mainSplit =
+        new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftSplit, chatPlayers);
+    mainSplit.setResizeWeight(1);
+    add(mainSplit, BorderLayout.CENTER);
+  }
+
+  @Override
+  public void addNotify() {
+    super.addNotify();
+    SwingUtilities.invokeLater(chatMessagePanel::requestFocusInWindow);
+  }
+
+  private void leave() {
+    // closing the connection leads here again
+    if (left) {
+      return;
+    }
+    left = true;
+    reconnectOverlay.dismiss();
+    lobbyModel.shutdown();
+    onLeft.run();
+  }
+}

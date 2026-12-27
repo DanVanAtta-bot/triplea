@@ -13,8 +13,7 @@ import org.triplea.swing.jpanel.JPanelBuilder;
 
 /**
  * A non-blocking dialog shown while the lobby connection is being re-established. It displays the
- * current reconnect attempt number and offers a "Disconnect &amp; Exit" button that aborts the
- * reconnect and shuts down the lobby frame.
+ * current reconnect attempt number and offers a button to leave the lobby instead.
  */
 class ReconnectOverlay {
 
@@ -29,7 +28,7 @@ class ReconnectOverlay {
         new JPanelBuilder()
             .flowLayout()
             .add(
-                new JButtonBuilder(I18n.text("lobby.ReconnectOverlay.disconnectAndExit"))
+                new JButtonBuilder(I18n.text("lobby.LobbyPanel.leave"))
                     .actionListener(onDisconnect)
                     .build())
             .build();

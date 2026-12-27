@@ -41,7 +41,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.framework`** — `GameProcess` (external process launching), `ProcessRunnerUtil`, `HistorySynchronizer` (keeps a history-browsable `GameData` copy for the history panel)
 - **`games.strategy.engine.framework.map.download`** — `DownloadMapsWindow` (tabs for available/installed/out-of-date maps) with its model, table and progress panel; `MapDownloadController` — controls tutorial map download prompting (checks preference + user map folder). The download engine (`DownloadCoordinator`, `DownloadFile`) is in game-core
 - **`games.strategy.engine.lobby.client.login`** — Login flow (8 files, see [Login & Registration](#login--registration-lobbyclientlogin-8-files))
-- **`games.strategy.engine.lobby.client.ui`** — Lobby UI: `LobbyFrame`, `LobbyGamePanel`, `LobbyGameTableModel`
+- **`games.strategy.engine.lobby.client.ui`** — Lobby UI: `LobbyPanel`, `LobbyGamePanel`, `LobbyGameTableModel`
 - **`games.strategy.engine.lobby.client.ui.action`** — Player context-menu actions: `ShowPlayersAction`, moderator actions (`BanPlayerModeratorAction`, `DisconnectPlayerModeratorAction`, `MutePlayerAction`), `ActionConfirmation`/`ActionDuration`/`ActionDurationDialog` helpers
 - **`games.strategy.engine.lobby.client.ui.action.player.info`** — Player information popup with tabs: `PlayerAliasesTab`, `PlayerBansTab`, `PlayerGamesTab`, `PlayerInfoSummaryTextArea`
 - **`games.strategy.engine.lobby.moderator.toolbox`** — Moderator administration tools (see [Moderator Toolbox](#moderator-toolbox-lobbymoderatortoolbox-21-files))
@@ -280,7 +280,7 @@ The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 
 ### Game Browser (`lobby/client/ui/`, 3 files)
 
-- **`LobbyFrame`** — Top-level lobby window with chat system (`ChatMessagePanel` + `ChatPlayerPanel`), game listing, and player context menus
+- **`LobbyPanel`** — The lobby, a screen of the main window that stays connected behind other screens, with chat system (`ChatMessagePanel` + `ChatPlayerPanel`), game listing, and player context menus
 - **`LobbyGamePanel`** — Game listing `JTable` with sorting, filtering, and toolbar ("Host Game" / "Join Game" buttons). Right-click context menu: Join Game, Host Game, Show Players, Boot Game (moderator), Shutdown (moderator). Bot games shown in italic. Double-click to join.
 - **`LobbyGameTableModel`** — 9 table columns (Host, Name, Round, Players, Password indicator, Status, Comments, Started, UUID). Real-time updates via WebSocket. Admin-only columns hidden for non-moderators.
 

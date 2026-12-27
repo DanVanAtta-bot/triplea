@@ -7,6 +7,7 @@ import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.HeadedServerSetupModel;
 import games.strategy.engine.framework.ui.UserGuidePanel;
+import games.strategy.engine.lobby.client.ui.LobbyPanel;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.settings.SettingsWindow;
 import java.awt.BorderLayout;
@@ -33,12 +34,15 @@ import tools.map.making.ui.MapCreator;
 public class MainMenu extends JPanel {
   private static final long serialVersionUID = 5276031984417720356L;
 
+  private final transient HeadedServerSetupModel model;
   private final JButton singleplayer;
   private final JButton multiplayer;
+  private final JButton lobby;
   private final Map<Tool, JButton> tools = new EnumMap<>(Tool.class);
 
   public MainMenu(final HeadedServerSetupModel model, final Runnable quitAction) {
     super(new BorderLayout());
+    this.model = model;
     singleplayer =
         new JButtonBuilder(I18n.text("startup.SetupPanelModel.btn.StartLocalGame.Lbl"))
             .toolTipText(
@@ -56,6 +60,10 @@ public class MainMenu extends JPanel {
             .toolTipText(
                 HtmlUtils.getHtml(I18n.text("startup.SetupPanelModel.btn.Multiplayer.Tltp")))
             .actionListener(model::showMultiplayer)
+            .build();
+    lobby =
+        new JButtonBuilder(I18n.text("startup.MainMenu.btn.Lobby.Lbl"))
+            .actionListener(model::login)
             .build();
     tools.put(
         Tool.MAPS,
@@ -101,7 +109,7 @@ public class MainMenu extends JPanel {
     add(logo, BorderLayout.NORTH);
     add(
         MenuPanel.newEntryColumn(
-            List.of(singleplayer, multiplayer), buildSecondaryButtons(quitAction)),
+            List.of(singleplayer, multiplayer, lobby), buildSecondaryButtons(quitAction)),
         BorderLayout.CENTER);
   }
 
@@ -109,8 +117,13 @@ public class MainMenu extends JPanel {
   public void showCurrent(final SetupPanel screen) {
     final boolean local = screen instanceof LocalSetupPanel;
     singleplayer.setSelected(local);
+    lobby.setVisible(model.isInLobby());
+    lobby.setSelected(screen instanceof LobbyPanel);
     multiplayer.setSelected(
-        !local && !(screen instanceof ToolPanel) && !(screen instanceof MetaSetupPanel));
+        !local
+            && !(screen instanceof LobbyPanel)
+            && !(screen instanceof ToolPanel)
+            && !(screen instanceof MetaSetupPanel));
     tools.forEach((tool, button) -> button.setSelected(isShowing(screen, tool)));
   }
 

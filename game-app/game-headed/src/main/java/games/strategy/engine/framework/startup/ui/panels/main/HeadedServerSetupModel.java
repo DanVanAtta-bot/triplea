@@ -21,12 +21,11 @@ import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.PbemSetupPanel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.PbfSetupPanel;
-import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.lobby.client.login.LobbyLogin;
 import games.strategy.engine.lobby.client.login.LoginMode;
 import games.strategy.engine.lobby.client.login.LoginResult;
-import games.strategy.engine.lobby.client.ui.LobbyFrame;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
+import games.strategy.engine.lobby.client.ui.LobbyPanel;
 import java.util.Optional;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
@@ -48,8 +47,11 @@ public class HeadedServerSetupModel {
   /** Shows the screen the current one was reached from; absent on the welcome screen. */
   @Nullable private Runnable backAction;
 
-  /** Kept while a tool is shown, so that the players chosen in it survive a look at the tool. */
-  @Nullable private LocalSetupPanel localPanelBehindTool;
+  /** Kept behind a tool or the lobby, so that the players chosen in it survive a look at those. */
+  @Nullable private LocalSetupPanel localPanelAside;
+
+  /** Present from the login on until the player leaves the lobby, also behind other screens. */
+  @Nullable private LobbyPanel lobby;
 
   @Setter private Consumer<SetupPanel> panelChangeListener;
   @Getter @Setter private JFrame ui;
@@ -64,9 +66,7 @@ public class HeadedServerSetupModel {
 
   public void showLocal() {
     setGameTypePanel(
-        localPanelBehindTool == null
-            ? new LocalSetupPanel(gameSelectorModel)
-            : localPanelBehindTool,
+        localPanelAside == null ? new LocalSetupPanel(gameSelectorModel) : localPanelAside,
         this::showSelectType);
   }
 
@@ -84,9 +84,6 @@ public class HeadedServerSetupModel {
   }
 
   public void showTool(final Tool tool, final JComponent content, final Runnable onLeave) {
-    if (panel instanceof LocalSetupPanel localPanel) {
-      localPanelBehindTool = localPanel;
-    }
     setGameTypePanel(new ToolPanel(tool, content, onLeave), null);
   }
 
@@ -144,14 +141,18 @@ public class HeadedServerSetupModel {
   }
 
   private void setGameTypePanel(final SetupPanel panel, @Nullable final Runnable backAction) {
-    if (this.panel != null && this.panel != localPanelBehindTool) {
+    final boolean isAside = panel instanceof ToolPanel || panel instanceof LobbyPanel;
+    if (isAside && this.panel instanceof LocalSetupPanel localPanel) {
+      localPanelAside = localPanel;
+    }
+    if (this.panel != null && this.panel != localPanelAside) {
       this.panel.cancel();
     }
-    if (localPanelBehindTool != null && !(panel instanceof ToolPanel)) {
-      if (panel != localPanelBehindTool) {
-        localPanelBehindTool.cancel();
+    if (localPanelAside != null && !isAside) {
+      if (panel != localPanelAside) {
+        localPanelAside.cancel();
       }
-      localPanelBehindTool = null;
+      localPanelAside = null;
     }
     this.panel = panel;
     this.backAction = backAction;
@@ -159,27 +160,41 @@ public class HeadedServerSetupModel {
     Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
   }
 
-  /**
-   * Executes a login sequence prompting the user for their lobby username+password and sends it to
-   * server. If successful the user is presented with the lobby frame. Failure cases are handled and
-   * user is presented with another try, or they can abort. In the abort case this method is a
-   * no-op.
-   */
+  /** Shows the lobby. A player who isn't in it logs in first; if they cancel, nothing happens. */
   public void login() {
-    new LobbyLogin(ui)
-        .promptLogin(LoginMode.REGISTRATION_NOT_REQUIRED)
-        .ifPresent(this::showLobbyWindow);
+    if (lobby == null) {
+      new LobbyLogin(ui)
+          .promptLogin(LoginMode.REGISTRATION_NOT_REQUIRED)
+          .ifPresent(loginResult -> lobby = newLobby(loginResult));
+    }
+    if (lobby != null) {
+      setGameTypePanel(lobby, null);
+    }
   }
 
-  private void showLobbyWindow(final LoginResult loginResult) {
-    final var lobbyModel =
+  private LobbyPanel newLobby(final LoginResult loginResult) {
+    return new LobbyPanel(
+        ui,
         new LobbyModel(
             loginResult,
             error ->
                 SwingComponents.showError(
-                    null, I18n.text("setup.HeadedServerSetupModel.lobbyError"), error));
-    final LobbyFrame lobbyFrame = new LobbyFrame(lobbyModel);
-    MainFrame.hide();
-    lobbyFrame.setVisible(true);
+                    null, I18n.text("setup.HeadedServerSetupModel.lobbyError"), error)),
+        this::onLobbyLeft);
+  }
+
+  private void onLobbyLeft() {
+    final boolean lobbyIsShown = panel == lobby;
+    lobby = null;
+    if (lobbyIsShown) {
+      showMultiplayer();
+    } else {
+      // the main menu no longer leads to the lobby
+      Optional.ofNullable(panelChangeListener).ifPresent(listener -> listener.accept(panel));
+    }
+  }
+
+  public boolean isInLobby() {
+    return lobby != null;
   }
 }

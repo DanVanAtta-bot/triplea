@@ -219,6 +219,7 @@ public final class HeadedGameRunner {
     GameShutdownRegistry.runShutdownActions();
     final String startProperty = System.getProperty(TRIPLEA_START, "").toLowerCase(Locale.ROOT);
     if (startProperty.equals(TRIPLEA_START_LOBBY)) {
+      MainFrame.show();
       SwingUtilities.invokeLater(() -> headedServerSetupModel.login());
     } else if (System.getProperty(TRIPLEA_SERVER, PROPERTY_FALSE).equals(PROPERTY_TRUE)) {
       MainFrame.show();
