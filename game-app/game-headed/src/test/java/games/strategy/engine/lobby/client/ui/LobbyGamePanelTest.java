@@ -1,7 +1,6 @@
 package games.strategy.engine.lobby.client.ui;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -11,6 +10,7 @@ import static org.mockito.Mockito.withSettings;
 
 import com.google.common.collect.MoreCollectors;
 import com.google.common.util.concurrent.Runnables;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.net.Node;
 import java.net.InetAddress;
@@ -18,7 +18,6 @@ import java.time.Instant;
 import java.util.stream.Stream;
 import javax.swing.JFrame;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -40,7 +39,7 @@ final class LobbyGamePanelTest {
   void shutdownSendsThePickedGameWhenAnotherOneTakesItsRowDuringTheQuestion() {
     addGame("picked", "m");
 
-    click(openMenuOnFirstRow(), "Shutdown", JOptionPane.OK_OPTION, () -> addGame("other", "z"));
+    click(openMenuOnFirstRow(), "Shutdown", true, () -> addGame("other", "z"));
 
     verify(connection).sendShutdownRequest("picked");
     verify(connection, never()).sendShutdownRequest("other");
@@ -50,7 +49,7 @@ final class LobbyGamePanelTest {
   void bootRemovesThePickedGameWhenAnotherOneTakesItsRowDuringTheQuestion() {
     addGame("picked", "m");
 
-    click(openMenuOnFirstRow(), "Boot Game", JOptionPane.OK_OPTION, () -> addGame("other", "z"));
+    click(openMenuOnFirstRow(), "Boot Game", true, () -> addGame("other", "z"));
 
     verify(connection).bootGame("picked");
     verify(connection, never()).bootGame("other");
@@ -62,7 +61,7 @@ final class LobbyGamePanelTest {
 
     final JPopupMenu menu = openMenuOnFirstRow();
     addGame("other", "z");
-    click(menu, "Shutdown", JOptionPane.OK_OPTION, Runnables.doNothing());
+    click(menu, "Shutdown", true, Runnables.doNothing());
 
     verify(connection).sendShutdownRequest("picked");
     verify(connection, never()).sendShutdownRequest("other");
@@ -74,7 +73,7 @@ final class LobbyGamePanelTest {
 
     final JPopupMenu menu = openMenuOnFirstRow();
     addGame("other", "z");
-    click(menu, "Boot Game", JOptionPane.OK_OPTION, Runnables.doNothing());
+    click(menu, "Boot Game", true, Runnables.doNothing());
 
     verify(connection).bootGame("picked");
     verify(connection, never()).bootGame("other");
@@ -85,8 +84,8 @@ final class LobbyGamePanelTest {
     addGame("picked", "m");
 
     final JPopupMenu menu = openMenuOnFirstRow();
-    click(menu, "Shutdown", JOptionPane.CANCEL_OPTION, Runnables.doNothing());
-    click(menu, "Boot Game", JOptionPane.CANCEL_OPTION, Runnables.doNothing());
+    click(menu, "Shutdown", false, Runnables.doNothing());
+    click(menu, "Boot Game", false, Runnables.doNothing());
 
     verify(connection, never()).sendShutdownRequest(anyString());
     verify(connection, never()).bootGame(anyString());
@@ -108,15 +107,21 @@ final class LobbyGamePanelTest {
 
   /** Clicks the menu item and lets the list change before the question is answered. */
   private static void click(
-      final JPopupMenu menu, final String item, final int answer, final Runnable listChange) {
-    try (MockedStatic<JOptionPane> optionPane =
-        mockStatic(JOptionPane.class, withSettings().mockMaker(MockMakers.INLINE))) {
-      optionPane
-          .when(() -> JOptionPane.showConfirmDialog(any(), any(), any(), anyInt()))
+      final JPopupMenu menu,
+      final String item,
+      final boolean isConfirmed,
+      final Runnable listChange) {
+    try (MockedStatic<Messages> messages =
+        mockStatic(Messages.class, withSettings().mockMaker(MockMakers.INLINE))) {
+      messages
+          .when(() -> Messages.confirm(any(), any(), any(), any()))
           .thenAnswer(
               invocation -> {
                 listChange.run();
-                return answer;
+                if (isConfirmed) {
+                  invocation.getArgument(3, Runnable.class).run();
+                }
+                return null;
               });
       Stream.of(menu.getComponents())
           .filter(JMenuItem.class::isInstance)

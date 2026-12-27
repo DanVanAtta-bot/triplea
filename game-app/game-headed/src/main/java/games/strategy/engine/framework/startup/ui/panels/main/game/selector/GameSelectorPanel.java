@@ -1,8 +1,5 @@
 package games.strategy.engine.framework.startup.ui.panels.main.game.selector;
 
-import static org.triplea.swing.SwingComponents.DialogWithLinksParams;
-import static org.triplea.swing.SwingComponents.DialogWithLinksTypes;
-
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
@@ -17,6 +14,7 @@ import games.strategy.engine.framework.startup.mc.IServerStartupRemote;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache;
 import games.strategy.engine.framework.startup.ui.FileBackedGamePropertiesCache.Scope;
 import games.strategy.engine.framework.ui.GameChooser;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.engine.framework.ui.background.TaskRunner;
 import games.strategy.triplea.UrlConstants;
@@ -43,11 +41,9 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.triplea.java.Interruptibles;
 import org.triplea.java.ThreadRunner;
-import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.SectionHeader;
 import org.triplea.swing.SwingAction;
-import org.triplea.swing.SwingComponents;
 
 /**
  * Top of the game staging screens: a toolbar to pick the game, and a header naming the selected
@@ -366,12 +362,10 @@ public final class GameSelectorPanel extends JPanel implements Observer {
     GameFileSelector.builder()
         .fileDoesNotExistAction(
             file ->
-                DialogBuilder.builder()
-                    .parent(this)
-                    .title(I18n.text("setup.GameSelectorPanel.fileNotFound.title"))
-                    .errorMessage(
-                        I18n.text("setup.GameSelectorPanel.fileNotFound", file.toAbsolutePath()))
-                    .showDialog())
+                Messages.showError(
+                    this,
+                    I18n.text("setup.GameSelectorPanel.fileNotFound.title"),
+                    I18n.text("setup.GameSelectorPanel.fileNotFound", file.toAbsolutePath())))
         .build()
         .selectGameFile(JOptionPane.getFrameForComponent(this))
         .ifPresent(this::loadSaveFile);
@@ -384,16 +378,13 @@ public final class GameSelectorPanel extends JPanel implements Observer {
         .waitDialogTitle(I18n.text("setup.GameSelectorPanel.loadingSaveGame"))
         .exceptionHandler(
             e ->
-                SwingComponents.showDialogWithLinks(
-                    DialogWithLinksParams.builder()
-                        .title(I18n.text("setup.GameSelectorPanel.loadFailed.title"))
-                        .dialogType(DialogWithLinksTypes.ERROR)
-                        .dialogText(
-                            I18n.text(
-                                "setup.GameSelectorPanel.loadFailed",
-                                e.getMessage(),
-                                UrlConstants.GITHUB_ISSUES))
-                        .build()))
+                Messages.showError(
+                    null,
+                    I18n.text("setup.GameSelectorPanel.loadFailed.title"),
+                    I18n.text(
+                        "setup.GameSelectorPanel.loadFailed",
+                        e.getMessage(),
+                        UrlConstants.GITHUB_ISSUES)))
         .build()
         .run(() -> isLoaded.set(model.loadSave(file)));
     return isLoaded.get();
@@ -406,11 +397,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
               I18n.text("setup.GameSelectorPanel.loadingGames"),
               InstalledMapsListing::parseMapFiles);
 
-      GameChooser.chooseGame(
-          JOptionPane.getFrameForComponent(this),
-          installedMapsListing,
-          model.getGameName(),
-          this::gameSelected);
+      GameChooser.chooseGame(installedMapsListing, model.getGameName(), this::gameSelected);
     } catch (final InterruptedException e) {
       Thread.currentThread().interrupt();
     }

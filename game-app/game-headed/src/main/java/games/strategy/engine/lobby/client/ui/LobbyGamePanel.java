@@ -4,6 +4,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.auto.update.EngineVersionCheck;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.ClientModel.ClientProps;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.action.ShowPlayersAction;
 import games.strategy.net.NetworkVersion;
@@ -17,7 +18,6 @@ import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -313,11 +313,10 @@ class LobbyGamePanel extends JPanel {
       return;
     }
     if (description.getStatus() == GameDescription.GameStatus.LAUNCHING) {
-      JOptionPane.showMessageDialog(
-          JOptionPane.getFrameForComponent(this),
-          I18n.text("lobby.LobbyGamePanel.gameStarting.message"),
+      Messages.showInfo(
+          this,
           I18n.text("lobby.LobbyGamePanel.gameStarting.title"),
-          JOptionPane.INFORMATION_MESSAGE);
+          I18n.text("lobby.LobbyGamePanel.gameStarting.message"));
       return;
     }
     joinGame.accept(
@@ -329,30 +328,30 @@ class LobbyGamePanel extends JPanel {
   }
 
   private void bootGame(final String gameId) {
-    final int result =
-        JOptionPane.showConfirmDialog(
-            null,
-            I18n.text("lobby.LobbyGamePanel.bootGame.confirm"),
-            I18n.text("lobby.LobbyGamePanel.bootGame.title"),
-            JOptionPane.OK_CANCEL_OPTION);
-    if (result != JOptionPane.OK_OPTION) {
-      return;
-    }
-    gameListingModel.bootGame(gameId);
-    JOptionPane.showMessageDialog(null, I18n.text("lobby.LobbyGamePanel.bootGame.done"));
+    Messages.confirm(
+        parent,
+        I18n.text("lobby.LobbyGamePanel.bootGame.title"),
+        I18n.text("lobby.LobbyGamePanel.bootGame.confirm"),
+        () -> {
+          gameListingModel.bootGame(gameId);
+          Messages.showInfo(
+              parent,
+              I18n.text("lobby.LobbyGamePanel.bootGame.title"),
+              I18n.text("lobby.LobbyGamePanel.bootGame.done"));
+        });
   }
 
   private void shutdownGame(final String gameId) {
-    final int result =
-        JOptionPane.showConfirmDialog(
-            null,
-            I18n.text("lobby.LobbyGamePanel.shutdown.confirm"),
-            I18n.text("lobby.LobbyGamePanel.shutdown.title"),
-            JOptionPane.OK_CANCEL_OPTION);
-    if (result != JOptionPane.OK_OPTION) {
-      return;
-    }
-    gameListingModel.sendShutdownRequest(gameId);
-    JOptionPane.showMessageDialog(parent, I18n.text("lobby.LobbyGamePanel.shutdown.done"));
+    Messages.confirm(
+        parent,
+        I18n.text("lobby.LobbyGamePanel.shutdown.title"),
+        I18n.text("lobby.LobbyGamePanel.shutdown.confirm"),
+        () -> {
+          gameListingModel.sendShutdownRequest(gameId);
+          Messages.showInfo(
+              parent,
+              I18n.text("lobby.LobbyGamePanel.shutdown.title"),
+              I18n.text("lobby.LobbyGamePanel.shutdown.done"));
+        });
   }
 }

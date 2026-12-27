@@ -17,6 +17,7 @@ import games.strategy.engine.framework.startup.ui.ServerOptions;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.player.Player;
 import games.strategy.net.Messengers;
 import games.strategy.triplea.TripleAPlayer;
@@ -67,7 +68,7 @@ public class HeadedLaunchAction implements LaunchAction {
 
   @Override
   public void onEnd(final String message) {
-    SwingComponents.newMessageDialog(JOptionPane.getFrameForComponent(ui), message);
+    Messages.showWarning(ui, null, message);
   }
 
   @Override
@@ -128,13 +129,11 @@ public class HeadedLaunchAction implements LaunchAction {
   public void onHostingStoppedByLobby() {
     SwingUtilities.invokeLater(
         () -> {
-          // first, as the host could leave the message open
           MainFrame.leaveNetworkGame();
           // still hidden if the game was running
           JOptionPane.getFrameForComponent(ui).setVisible(true);
-          JOptionPane.showMessageDialog(
-              JOptionPane.getFrameForComponent(ui),
-              I18n.text("setup.HeadedLaunchAction.hostingStoppedByLobby"));
+          Messages.showWarning(
+              ui, null, I18n.text("setup.HeadedLaunchAction.hostingStoppedByLobby"));
         });
   }
 
@@ -167,7 +166,7 @@ public class HeadedLaunchAction implements LaunchAction {
 
   @Override
   public void handleError(String error) {
-    SwingComponents.showError(null, I18n.text("setup.HeadedLaunchAction.connectionProblem"), error);
+    Messages.showError(null, I18n.text("setup.HeadedLaunchAction.connectionProblem"), error);
   }
 
   @Override

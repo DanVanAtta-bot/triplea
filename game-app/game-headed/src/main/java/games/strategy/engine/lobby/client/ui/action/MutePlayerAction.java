@@ -1,6 +1,7 @@
 package games.strategy.engine.lobby.client.ui.action;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog.ActionName;
 import java.util.List;
 import javax.annotation.Nonnull;
@@ -10,7 +11,6 @@ import lombok.Builder;
 import org.triplea.domain.data.PlayerChatId;
 import org.triplea.http.client.web.socket.client.connections.PlayerToLobbyConnection;
 import org.triplea.swing.SwingAction;
-import org.triplea.swing.SwingComponents;
 
 /**
  * Right click menu available to moderators to mute a player. The menu opens a time duration prompt,
@@ -34,12 +34,12 @@ public class MutePlayerAction {
         .maxDuration(60)
         .timeUnits(List.of(ActionTimeUnit.MINUTES))
         .build()
-        .prompt()
-        .ifPresent(this::confirmMuteAndApply);
+        .prompt(this::confirmMuteAndApply);
   }
 
   private void confirmMuteAndApply(final ActionDuration actionDuration) {
-    SwingComponents.promptUser(
+    Messages.confirm(
+        parent,
         I18n.text("lobby.MutePlayerAction.confirm.title"),
         I18n.text("lobby.MutePlayerAction.confirm.message", playerName, actionDuration),
         () -> playerToLobbyConnection.mutePlayer(playerChatId, actionDuration.toMinutes()));

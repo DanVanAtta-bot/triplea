@@ -2,6 +2,7 @@ package games.strategy.engine.auto.update;
 
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
@@ -9,8 +10,6 @@ import java.net.URI;
 import java.util.Optional;
 import javax.annotation.Nullable;
 import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
-import javax.swing.plaf.basic.BasicHTML;
 import lombok.experimental.UtilityClass;
 import org.triplea.awt.OpenFileUtility;
 import org.triplea.config.product.ProductVersionReader;
@@ -18,8 +17,6 @@ import org.triplea.http.client.latest.version.LatestVersionClient;
 import org.triplea.http.client.latest.version.LatestVersionResponse;
 import org.triplea.http.client.latest.version.LatestVersionResponse.RecommendedAction;
 import org.triplea.java.ThreadRunner;
-import org.triplea.swing.JEditorPaneWithClickableLinks;
-import org.triplea.swing.SwingComponents;
 
 /** Asks the server for a newer version of TripleA, and offers it to the player. */
 @UtilityClass
@@ -34,7 +31,7 @@ public class EngineVersionCheck {
         ClientSetting.versionBeforeUpdate.getValue().filter(version::equals).isPresent();
     ClientSetting.versionBeforeUpdate.resetValue();
     if (updateFailed) {
-      SwingComponents.showWarning(
+      Messages.showWarning(
           parent,
           I18n.text("setup.EngineVersionCheck.title"),
           I18n.text(
@@ -53,17 +50,14 @@ public class EngineVersionCheck {
   private static void offer(final Component parent, final Finding finding) {
     final String notNow = I18n.text("setup.EngineVersionCheck.notNow");
     final int selectedOption =
-        JOptionPane.showOptionDialog(
-            parent,
-            BasicHTML.isHTMLString(finding.message())
-                ? new JEditorPaneWithClickableLinks(finding.message())
-                : finding.message(),
-            I18n.text("setup.EngineVersionCheck.title"),
-            JOptionPane.DEFAULT_OPTION,
-            JOptionPane.PLAIN_MESSAGE,
-            null,
-            new Object[] {finding.actionName(), notNow},
-            finding.actionName());
+        Messages.ask(
+                parent,
+                JOptionPane.INFORMATION_MESSAGE,
+                I18n.text("setup.EngineVersionCheck.title"),
+                finding.message(),
+                finding.actionName(),
+                notNow)
+            .join();
     if (selectedOption == 0) {
       finding.action().run();
     }
@@ -71,36 +65,31 @@ public class EngineVersionCheck {
 
   /** Tells the player why they need a newer version, with a button that looks for it. */
   public static void offerNeededUpdate(final Component parent, final String reason) {
-    SwingUtilities.invokeLater(
-        () -> {
-          final String update = I18n.text("setup.EngineVersionCheck.update");
-          final int selectedOption =
-              JOptionPane.showOptionDialog(
-                  parent,
-                  reason,
-                  I18n.text("setup.EngineVersionCheck.title"),
-                  JOptionPane.DEFAULT_OPTION,
-                  JOptionPane.WARNING_MESSAGE,
-                  null,
-                  new Object[] {update, I18n.text("setup.EngineVersionCheck.notNow")},
-                  update);
-          if (selectedOption == 0) {
-            ThreadRunner.runInNewThread(() -> checkNow(parent));
-          }
-        });
+    Messages.ask(
+            parent,
+            JOptionPane.WARNING_MESSAGE,
+            I18n.text("setup.EngineVersionCheck.title"),
+            reason,
+            I18n.text("setup.EngineVersionCheck.update"),
+            I18n.text("setup.EngineVersionCheck.notNow"))
+        .thenAccept(
+            selectedOption -> {
+              if (selectedOption == 0) {
+                ThreadRunner.runInNewThread(() -> checkNow(parent));
+              }
+            });
   }
 
   /** Offers any newer build, and tells the player if there is none. */
   private static void checkNow(final Component parent) {
     final Finding finding = find(parent, true).orElse(null);
     if (finding == null) {
-      SwingComponents.showError(
+      Messages.showError(
           parent,
           I18n.text("setup.EngineVersionCheck.title"),
           I18n.text("setup.EngineVersionCheck.serverUnreachable", UrlConstants.DOWNLOAD_WEBSITE));
     } else if (finding.action() == null) {
-      SwingComponents.showDialog(
-          parent, I18n.text("setup.EngineVersionCheck.title"), finding.message());
+      Messages.showInfo(parent, I18n.text("setup.EngineVersionCheck.title"), finding.message());
     } else {
       offer(parent, finding);
     }

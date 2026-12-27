@@ -2,10 +2,12 @@ package games.strategy.engine.random;
 
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.random.IRemoteDiceServer.DiceServerException;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.ui.Util;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.Point;
@@ -14,10 +16,12 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -43,14 +47,47 @@ public class PbemDiceRoller implements IRandomSource {
     remoteDiceServer = diceServer;
   }
 
-  /** Do a test roll, leaving the dialog open after the roll is done. */
-  public void test() {
-    // TODO: do a test based on data.getDiceSides()
-    final HttpDiceRollerDialog dialog =
-        new HttpDiceRollerDialog(
-            getFocusedFrame(), 6, 1, I18n.text("setup.PbemDiceRoller.test"), remoteDiceServer);
-    dialog.setTest();
-    dialog.roll();
+  /** Does a test roll, and tells the player the result. */
+  public void test(final Component parent) {
+    final String title = I18n.text("setup.PbemDiceRoller.title");
+    final CompletableFuture<Integer> progress =
+        Messages.show(
+            parent,
+            JOptionPane.PLAIN_MESSAGE,
+            title,
+            I18n.text("setup.PbemDiceRoller.contacting", remoteDiceServer.getDisplayName()));
+    ThreadRunner.runInNewThread(
+        () -> {
+          try {
+            final String text =
+                remoteDiceServer.postRequest(6, 1, I18n.text("setup.PbemDiceRoller.test"));
+            if (text.isEmpty()) {
+              Messages.showError(parent, title, I18n.text("setup.PbemDiceRoller.emptyResponse"));
+            } else {
+              remoteDiceServer.getDice(text, 1);
+              Messages.showInfo(parent, title, I18n.text("setup.PbemDiceRoller.success"));
+            }
+          } catch (final IOException e) {
+            log.info("Test roll failed", e);
+            Messages.showError(
+                parent,
+                title,
+                I18n.text("setup.PbemDiceRoller.connectionFailure")
+                    + " "
+                    + e
+                    + "\n"
+                    + I18n.text(
+                        "setup.PbemDiceRoller.connectionFailure.help", UrlConstants.TRIPLEA_FORUM));
+          } catch (final DiceServerException e) {
+            Messages.showError(
+                parent, title, I18n.text("setup.PbemDiceRoller.serverError", e.getMessage()));
+          } catch (final RuntimeException e) {
+            // opens the error window
+            log.error("Unexpected error testing {}", remoteDiceServer.getDisplayName(), e);
+          } finally {
+            progress.complete(JOptionPane.CLOSED_OPTION);
+          }
+        });
   }
 
   @Override
@@ -89,14 +126,12 @@ public class PbemDiceRoller implements IRandomSource {
     private static final long serialVersionUID = -4802403913826489223L;
     private final JButton exitButton = new JButton(I18n.text("setup.PbemDiceRoller.exit"));
     private final JButton reRollButton = new JButton(I18n.text("setup.PbemDiceRoller.rollAgain"));
-    private final JButton okButton = new JButton(I18n.text("common.ok"));
     private final JTextArea textArea = new JTextArea();
     private int[] diceRoll;
     private final int count;
     private final int sides;
     private final String subjectMessage;
     private final IRemoteDiceServer diceServer;
-    private boolean test = false;
     private final JPanel buttons = new JPanel();
     private Window owner;
 
@@ -126,7 +161,6 @@ public class PbemDiceRoller implements IRandomSource {
       exitButton.addActionListener(e -> ExitStatus.FAILURE.exit());
       exitButton.setEnabled(false);
       reRollButton.addActionListener(e -> rollInternal());
-      okButton.addActionListener(e -> closeAndReturn());
       reRollButton.setEnabled(false);
       getContentPane().setLayout(new BorderLayout());
       buttons.add(exitButton);
@@ -154,17 +188,6 @@ public class PbemDiceRoller implements IRandomSource {
       final int x = (screenWidth - windowWidth) / 2;
       final int y = (screenHeight - windowHeight) / 2;
       return Optional.of(new Point(x, y));
-    }
-
-    /**
-     * There are three differences when we are testing, 1 dont close the window when we are done 2
-     * remove the exit button 3 add a close button.
-     */
-    void setTest() {
-      test = true;
-      buttons.removeAll();
-      buttons.add(okButton);
-      buttons.add(reRollButton);
     }
 
     void appendText(final String text) {
@@ -227,14 +250,10 @@ public class PbemDiceRoller implements IRandomSource {
           appendText(I18n.text("setup.PbemDiceRoller.emptyResponse"));
           notifyError();
         }
-        if (!test) {
-          appendText(I18n.text("setup.PbemDiceRoller.contacted", text) + "\n");
-        }
+        appendText(I18n.text("setup.PbemDiceRoller.contacted", text) + "\n");
         diceRoll = diceServer.getDice(text, count);
         appendText(I18n.text("setup.PbemDiceRoller.success"));
-        if (!test) {
-          closeAndReturn();
-        }
+        closeAndReturn();
       } catch (final IOException e) {
         appendText(I18n.text("setup.PbemDiceRoller.connectionFailure") + "\n");
         final StringWriter writer = new StringWriter();

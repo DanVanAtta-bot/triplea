@@ -5,6 +5,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.GridBagConstraints;
@@ -266,11 +267,12 @@ public enum SettingsWindow {
   private void saveSettings() {
     final SaveFunction.SaveResult saveResult =
         SaveFunction.saveSettings(getSelectedSelectionComponents(), ClientSetting::flush);
-    JOptionPane.showMessageDialog(
-        tabbedPane,
-        saveResult.message,
-        I18n.text("settings.SettingsWindow.results"),
-        saveResult.dialogType);
+    final String title = I18n.text("settings.SettingsWindow.results");
+    if (saveResult.dialogType == JOptionPane.INFORMATION_MESSAGE) {
+      Messages.showInfo(tabbedPane, title, saveResult.message);
+    } else {
+      Messages.showWarning(tabbedPane, title, saveResult.message);
+    }
   }
 
   private void resetSettings() {

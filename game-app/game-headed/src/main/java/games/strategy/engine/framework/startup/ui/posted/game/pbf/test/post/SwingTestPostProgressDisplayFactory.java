@@ -1,23 +1,26 @@
 package games.strategy.engine.framework.startup.ui.posted.game.pbf.test.post;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import org.triplea.swing.ProgressWindow;
-import org.triplea.swing.SwingComponents;
+import javax.swing.JOptionPane;
 
 public class SwingTestPostProgressDisplayFactory implements Supplier<TestPostProgressDisplay> {
 
   @Override
   public TestPostProgressDisplay get() {
-    final ProgressWindow progressWindow =
-        new ProgressWindow(null, I18n.text("setup.SwingTestPostProgressDisplayFactory.testing"));
-
-    progressWindow.setVisible(true);
+    final CompletableFuture<Integer> progress =
+        Messages.show(
+            null,
+            JOptionPane.PLAIN_MESSAGE,
+            I18n.text("setup.SwingTestPostProgressDisplayFactory.title"),
+            I18n.text("setup.SwingTestPostProgressDisplayFactory.testing"));
 
     return new TestPostProgressDisplay() {
       @Override
       public void showSuccess(final String message) {
-        SwingComponents.showDialog(
+        Messages.showInfo(
             null,
             I18n.text("setup.SwingTestPostProgressDisplayFactory.title"),
             I18n.text("setup.SwingTestPostProgressDisplayFactory.success"));
@@ -25,7 +28,7 @@ public class SwingTestPostProgressDisplayFactory implements Supplier<TestPostPro
 
       @Override
       public void showFailure(final Throwable throwable) {
-        SwingComponents.showWarning(
+        Messages.showWarning(
             null,
             I18n.text("setup.SwingTestPostProgressDisplayFactory.title"),
             throwable.getMessage());
@@ -33,7 +36,7 @@ public class SwingTestPostProgressDisplayFactory implements Supplier<TestPostPro
 
       @Override
       public void close() {
-        progressWindow.setVisible(false);
+        progress.complete(JOptionPane.CLOSED_OPTION);
       }
     };
   }

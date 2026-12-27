@@ -2,10 +2,11 @@ package games.strategy.engine.lobby.client.ui.action;
 
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
+import games.strategy.engine.framework.ui.Messages;
 import java.awt.Component;
 import java.awt.event.ActionEvent;
 import javax.swing.AbstractAction;
-import javax.swing.JOptionPane;
+import javax.swing.JTextField;
 
 /**
  * A UI action that prompts the user to change the comment displayed in the lobby game list for the
@@ -26,19 +27,14 @@ public class EditGameCommentAction extends AbstractAction {
   public void actionPerformed(final ActionEvent e) {
     if (!lobbyWatcher.isActive()) {
       setEnabled(false);
-      JOptionPane.showMessageDialog(
-          JOptionPane.getFrameForComponent(parent),
-          I18n.text("lobby.EditGameCommentAction.notConnected"));
+      Messages.showWarning(parent, null, I18n.text("lobby.EditGameCommentAction.notConnected"));
       return;
     }
-    final String current = lobbyWatcher.getComments();
-    final String gameComments =
-        JOptionPane.showInputDialog(
-            JOptionPane.getFrameForComponent(parent),
-            I18n.text("lobby.EditGameCommentAction.editComments"),
-            current);
-    if (gameComments != null) {
-      lobbyWatcher.setGameComments(gameComments);
-    }
+    final JTextField comments = new JTextField(lobbyWatcher.getComments(), 30);
+    Messages.confirm(
+        parent,
+        I18n.text("lobby.EditGameCommentAction.editComments"),
+        comments,
+        () -> lobbyWatcher.setGameComments(comments.getText()));
   }
 }

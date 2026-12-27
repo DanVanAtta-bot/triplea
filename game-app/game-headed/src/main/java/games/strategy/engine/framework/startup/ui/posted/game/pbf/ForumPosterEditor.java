@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.ui.posted.game.pbf;
 
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.GridBagConstraints;
@@ -11,7 +12,6 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
@@ -34,11 +34,8 @@ class ForumPosterEditor extends JPanel implements ViewModelListener<ForumPosterE
       new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               () ->
-                  JOptionPane.showMessageDialog(
-                      this,
-                      helpMessage,
-                      I18n.text("setup.ForumPosterEditor.help.title"),
-                      JOptionPane.INFORMATION_MESSAGE))
+                  Messages.showText(
+                      this, I18n.text("setup.ForumPosterEditor.help.title"), helpMessage.getText()))
           .toolTip(I18n.text("setup.Common.help.Tltp"))
           .build();
   private final JTextField topicIdField = new JTextField();
@@ -63,11 +60,10 @@ class ForumPosterEditor extends JPanel implements ViewModelListener<ForumPosterE
       new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               button ->
-                  JOptionPane.showMessageDialog(
+                  Messages.showText(
                       button,
-                      HelpTexts.rememberPlayByForumPassword(),
                       I18n.text("common.rememberPassword"),
-                      JOptionPane.INFORMATION_MESSAGE))
+                      HelpTexts.rememberPlayByForumPassword()))
           .build();
 
   ForumPosterEditor(final ForumPosterEditorViewModel viewModel) {

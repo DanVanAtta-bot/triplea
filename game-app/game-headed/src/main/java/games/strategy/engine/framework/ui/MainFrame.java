@@ -11,10 +11,12 @@ import games.strategy.engine.framework.startup.ui.panels.main.game.selector.Game
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.settings.ClientSetting;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
+import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.WindowEvent;
@@ -28,6 +30,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import javax.annotation.Nullable;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
@@ -134,6 +137,20 @@ public class MainFrame {
     return instance != null && instance.headedServerSetupModel.canShowTools();
   }
 
+  /** Empty while the main window is hidden, or if the component is in another window. */
+  static Optional<MessageArea> findMessageArea(@Nullable final Component asking) {
+    if (instance == null || !instance.mainJFrame.isVisible()) {
+      return Optional.empty();
+    }
+    final Window window =
+        asking instanceof Window w
+            ? w
+            : asking == null ? null : SwingUtilities.getWindowAncestor(asking);
+    return window == null || window == instance.mainJFrame
+        ? Optional.of(instance.mainPanel.getMessageArea())
+        : Optional.empty();
+  }
+
   /** Shows a tool beside the main menu; {@code onLeave} runs once another screen replaces it. */
   public static void showTool(final Tool tool, final JComponent content, final Runnable onLeave) {
     instance.headedServerSetupModel.showTool(tool, content, onLeave);
@@ -159,6 +176,18 @@ public class MainFrame {
                   answer.complete(Optional.empty());
                 }));
     return answer.join();
+  }
+
+  /**
+   * Shows something in place of the current screen, which stays as it is, until {@link #closeCover}
+   * or until the player goes to another screen.
+   */
+  public static void showCover(final JComponent cover) {
+    instance.mainPanel.showCover(cover);
+  }
+
+  public static void closeCover() {
+    instance.mainPanel.closeCover();
   }
 
   /** Goes back from a form of {@link #ask}. */

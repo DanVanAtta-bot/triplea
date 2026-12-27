@@ -9,14 +9,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.withSettings;
 
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.AbstractClientSettingTestCase;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.xpath.XPathFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -30,15 +31,13 @@ import org.triplea.awt.OpenFileUtility;
 import org.triplea.http.client.latest.version.LatestVersionClient;
 import org.triplea.http.client.latest.version.LatestVersionResponse;
 import org.triplea.java.ThreadRunner;
-import org.triplea.swing.SwingComponents;
 
 final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   private static final String DOWNLOAD_PAGE_URL = "https://example.com/download";
 
   private final Component parent = new JPanel();
   private final MockedStatic<LatestVersionClient> server = mockAll(LatestVersionClient.class);
-  private final MockedStatic<SwingComponents> messages = mockAll(SwingComponents.class);
-  private final MockedStatic<JOptionPane> questions = mockAll(JOptionPane.class);
+  private final MockedStatic<Messages> messages = mockAll(Messages.class);
   private final MockedStatic<OpenFileUtility> browser = mockAll(OpenFileUtility.class);
 
   private static <T> MockedStatic<T> mockAll(final Class<T> type) {
@@ -49,7 +48,6 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   void cleanUp() {
     server.close();
     messages.close();
-    questions.close();
     browser.close();
     System.clearProperty("install4j.launcherId");
   }
@@ -88,7 +86,6 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
 
     EngineVersionCheck.checkAtStartup(parent);
 
-    questions.verifyNoInteractions();
     messages.verifyNoInteractions();
   }
 
@@ -96,7 +93,6 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   void theStartSaysNothingIfTheServerDoesNotAnswer() {
     EngineVersionCheck.checkAtStartup(parent);
 
-    questions.verifyNoInteractions();
     messages.verifyNoInteractions();
   }
 
@@ -124,7 +120,7 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   }
 
   @Test
-  void closingTheDialogDoesNotOpenTheDownloadPage() {
+  void closingTheMessageDoesNotOpenTheDownloadPage() {
     serverAnswers("UPDATE_RECOMMENDED");
     playerChooses(JOptionPane.CLOSED_OPTION);
 
@@ -136,10 +132,8 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   @ParameterizedTest
   @CsvSource({"0, 1", "1, 0"})
   void looksForANeededUpdateOnlyIfThePlayerWantsTo(final int chosenButton, final int checks) {
-    // Static mocks work only on the thread that made them, so the dialog and the check stay on it.
-    try (var swing = mockAll(SwingUtilities.class);
-        var threads = mockAll(ThreadRunner.class)) {
-      swing.when(() -> SwingUtilities.invokeLater(any())).then(EngineVersionCheckTest::runNow);
+    // Static mocks work only on the thread that made them, so the check stays on it.
+    try (var threads = mockAll(ThreadRunner.class)) {
       threads.when(() -> ThreadRunner.runInNewThread(any())).then(EngineVersionCheckTest::runNow);
       playerChooses(chosenButton);
 
@@ -162,8 +156,7 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
     EngineVersionCheck.checkAtStartup(parent);
 
     messages.verify(
-        () -> SwingComponents.showWarning(any(), any(), contains("You still have 0.0+00000")),
-        times(1));
+        () -> Messages.showWarning(any(), any(), contains("You still have 0.0+00000")), times(1));
   }
 
   @Test
@@ -172,7 +165,7 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
 
     EngineVersionCheck.checkAtStartup(parent);
 
-    messages.verify(() -> SwingComponents.showWarning(any(), any(), any()), never());
+    messages.verify(() -> Messages.showWarning(any(), any(), any()), never());
     assertThat(ClientSetting.versionBeforeUpdate.isSet()).isFalse();
   }
 
@@ -213,11 +206,8 @@ final class EngineVersionCheckTest extends AbstractClientSettingTestCase {
   }
 
   private void playerChooses(final int option) {
-    questions
-        .when(
-            () ->
-                JOptionPane.showOptionDialog(
-                    any(), any(), any(), anyInt(), anyInt(), any(), any(), any()))
-        .thenReturn(option);
+    messages
+        .when(() -> Messages.ask(any(), anyInt(), any(), any(), any(String[].class)))
+        .thenReturn(CompletableFuture.completedFuture(option));
   }
 }

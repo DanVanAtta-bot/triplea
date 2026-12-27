@@ -1,6 +1,7 @@
 package games.strategy.engine.framework.network.ui;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.net.INode;
 import games.strategy.net.IServerMessenger;
 import java.awt.Component;
@@ -9,7 +10,6 @@ import java.util.TreeSet;
 import javax.swing.AbstractAction;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
-import javax.swing.JOptionPane;
 
 /** An action for booting a player from a network game. */
 public class BootPlayerAction extends AbstractAction {
@@ -19,7 +19,7 @@ public class BootPlayerAction extends AbstractAction {
 
   public BootPlayerAction(final Component parent, final IServerMessenger messenger) {
     super(I18n.text("setup.BootPlayerAction.title"));
-    this.parent = JOptionPane.getFrameForComponent(parent);
+    this.parent = parent;
     this.messenger = messenger;
   }
 
@@ -34,23 +34,20 @@ public class BootPlayerAction extends AbstractAction {
       }
     }
     if (model.getSize() == 1) {
-      JOptionPane.showMessageDialog(
+      Messages.showError(
           parent,
-          I18n.text("setup.BootPlayerAction.noRemotePlayers"),
           I18n.text("setup.BootPlayerAction.noRemotePlayers.title"),
-          JOptionPane.ERROR_MESSAGE);
+          I18n.text("setup.BootPlayerAction.noRemotePlayers"));
       return;
     }
-    final int selectedOption =
-        JOptionPane.showConfirmDialog(
-            parent,
-            combo,
-            I18n.text("setup.BootPlayerAction.selectPlayer"),
-            JOptionPane.OK_CANCEL_OPTION);
-    if (selectedOption != JOptionPane.OK_OPTION) {
-      return;
-    }
-    final String name = (String) combo.getSelectedItem();
+    Messages.confirm(
+        parent,
+        I18n.text("setup.BootPlayerAction.selectPlayer"),
+        combo,
+        () -> boot((String) combo.getSelectedItem()));
+  }
+
+  private void boot(final String name) {
     for (final INode node : messenger.getNodes()) {
       if (node.getName().equals(name)) {
         messenger.removeConnection(node);

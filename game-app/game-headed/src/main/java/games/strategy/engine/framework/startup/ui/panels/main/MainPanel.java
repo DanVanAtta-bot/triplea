@@ -11,12 +11,14 @@ import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameOptionsPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorPanel;
+import games.strategy.engine.framework.ui.MessageArea;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridBagLayout;
+import java.awt.KeyboardFocusManager;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -31,6 +33,7 @@ import javax.swing.Action;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
@@ -94,6 +97,13 @@ public class MainPanel extends JPanel {
   /** Everything beside the main menu. */
   private final JPanel content = new JPanel(new BorderLayout());
 
+  /** The messages, and below them the content or what covers it. */
+  private final JPanel screen = new JPanel(new BorderLayout());
+
+  /** Where the player was before something covered the content. */
+  @Nullable private Component focusBeforeCover;
+
+  @Getter private final MessageArea messageArea = new MessageArea();
   private final JPanel buttonsPanel;
   private SetupPanel gameSetupPanel;
   @Getter private final GameSelectorPanel gameSelectorPanel;
@@ -200,7 +210,9 @@ public class MainPanel extends JPanel {
         startBlockedReasonBalance, new GridBagConstraintsBuilder(2, 0).weightX(1).build());
     buttonsPanel.setBorder(SectionHeader.ruleAbove());
     content.add(buttonsPanel, BorderLayout.SOUTH);
-    add(content, BorderLayout.CENTER);
+    screen.add(messageArea, BorderLayout.NORTH);
+    screen.add(content, BorderLayout.CENTER);
+    add(screen, BorderLayout.CENTER);
     add(mainMenu, BorderLayout.WEST);
     setPreferredSize(initialSize);
     updatePlayButtonState();
@@ -208,6 +220,39 @@ public class MainPanel extends JPanel {
 
   public boolean loadSaveFile(final Path file) {
     return gameSelectorPanel.loadSaveFile(file);
+  }
+
+  /** Shows something in place of the current screen, which comes back unchanged. */
+  public void showCover(final JComponent cover) {
+    focusBeforeCover = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+    showOnScreen(cover);
+  }
+
+  public void closeCover() {
+    final Component focusOwner =
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+    final Component cover =
+        ((BorderLayout) screen.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+    if (focusBeforeCover != null
+        && cover != content
+        && focusOwner != null
+        && SwingUtilities.isDescendingFrom(focusOwner, cover)) {
+      // else Swing picks a menu entry, and the next key could press it
+      SwingUtilities.invokeLater(focusBeforeCover::requestFocusInWindow);
+    }
+    focusBeforeCover = null;
+    showOnScreen(content);
+  }
+
+  private void showOnScreen(final JComponent component) {
+    final Component shown =
+        ((BorderLayout) screen.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+    if (shown != component) {
+      screen.remove(shown);
+      screen.add(component, BorderLayout.CENTER);
+      screen.revalidate();
+      screen.repaint();
+    }
   }
 
   /** Shows the game options on staging screens whose game has any, without an idle divider. */
@@ -316,10 +361,12 @@ public class MainPanel extends JPanel {
 
   /** This method will 'change' screens, swapping out one setup panel for another. */
   public void setSetupPanel(final SetupPanel panel) {
+    closeCover();
     mainMenu.showCurrent(panel);
     if (panel == gameSetupPanel) {
       return;
     }
+    messageArea.closeTexts();
     if (gameSetupPanel != null) {
       gameSetupPanel.setPanelChangedListener(null);
     }

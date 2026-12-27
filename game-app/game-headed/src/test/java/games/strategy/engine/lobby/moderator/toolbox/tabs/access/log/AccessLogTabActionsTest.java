@@ -2,6 +2,7 @@ package games.strategy.engine.lobby.moderator.toolbox.tabs.access.log;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -11,7 +12,7 @@ import static org.mockito.Mockito.withSettings;
 import games.strategy.engine.lobby.client.ui.action.ActionDuration;
 import games.strategy.engine.lobby.client.ui.action.ActionDurationDialog;
 import games.strategy.engine.lobby.moderator.toolbox.MessagePopup;
-import java.util.Optional;
+import java.util.function.Consumer;
 import javax.swing.table.DefaultTableModel;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
@@ -44,13 +45,15 @@ class AccessLogTabActionsTest {
           mock(ActionDurationDialog.ActionDurationDialogBuilder.class, RETURNS_SELF);
       when(dialogBuilder.build()).thenReturn(dialog);
       durationDialog.when(ActionDurationDialog::builder).thenReturn(dialogBuilder);
-      when(dialog.prompt())
-          .thenAnswer(
+      doAnswer(
               invocation -> {
                 tableModel.setRowCount(0);
                 tableModel.addRow(new String[] {"date", "other", "2.2.2.2", "other-id"});
-                return Optional.of(duration);
-              });
+                invocation.<Consumer<ActionDuration>>getArgument(0).accept(duration);
+                return null;
+              })
+          .when(dialog)
+          .prompt(any());
       swingComponents
           .when(() -> SwingComponents.promptUser(any(), any(), any()))
           .thenAnswer(

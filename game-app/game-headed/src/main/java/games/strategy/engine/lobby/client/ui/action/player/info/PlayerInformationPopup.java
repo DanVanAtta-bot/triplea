@@ -1,15 +1,15 @@
 package games.strategy.engine.lobby.client.ui.action.player.info;
 
 import games.strategy.engine.framework.I18n;
-import javax.swing.JDialog;
+import games.strategy.engine.framework.ui.Messages;
+import java.awt.Dimension;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import lombok.experimental.UtilityClass;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.lobby.moderator.PlayerSummary;
-import org.triplea.swing.JButtonBuilder;
-import org.triplea.swing.JDialogBuilder;
 import org.triplea.swing.JTabbedPaneBuilder;
 import org.triplea.swing.jpanel.JPanelBuilder;
 
@@ -20,19 +20,17 @@ class PlayerInformationPopup {
       final JFrame parent, final UserName playerName, final PlayerSummary playerSummary) {
     SwingUtilities.invokeLater(
         () ->
-            new JDialogBuilder()
-                .parent(parent)
-                .title(I18n.text("lobby.PlayerInformationPopup.title", playerName.getValue()))
-                .add(dialog -> PlayerInformationPopup.buildContentPanel(dialog, playerSummary))
-                .escapeKeyCloses()
-                .buildAndShow());
+            Messages.showText(
+                parent,
+                I18n.text("lobby.PlayerInformationPopup.title", playerName.getValue()),
+                buildContentPanel(playerSummary)));
   }
 
-  private JPanel buildContentPanel(final JDialog dialog, final PlayerSummary playerSummary) {
+  private JPanel buildContentPanel(final PlayerSummary playerSummary) {
     final JTabbedPaneBuilder tabbedPaneBuilder = new JTabbedPaneBuilder();
 
     final var playerGamesTab = new PlayerGamesTab(playerSummary);
-    tabbedPaneBuilder.addTab(playerGamesTab.getTabTitle(), playerGamesTab.getTabContents(dialog));
+    tabbedPaneBuilder.addTab(playerGamesTab.getTabTitle(), playerGamesTab.getTabContents());
 
     // Only moderators receive aliases and ban information back from the server.
     // If we get that information, build the tabs for it, otherwise skip.
@@ -45,12 +43,13 @@ class PlayerInformationPopup {
           .addTab(playerBansTab.getTabTitle(), playerBansTab.getTabContents());
     }
 
+    final JTabbedPane tabs = tabbedPaneBuilder.build();
+    // the tables ask for much more
+    tabs.setPreferredSize(new Dimension(600, 160));
     return new JPanelBuilder()
         .borderLayout()
-        .addNorth(PlayerInfoSummaryTextArea.buildPlayerInfoSummary(dialog, playerSummary))
-        .addCenter(tabbedPaneBuilder.build())
-        .addSouth(
-            new JButtonBuilder(I18n.text("common.close")).actionListener(dialog::dispose).build())
+        .addNorth(PlayerInfoSummaryTextArea.buildPlayerInfoSummary(playerSummary))
+        .addCenter(tabs)
         .build();
   }
 }

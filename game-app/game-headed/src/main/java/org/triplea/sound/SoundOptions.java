@@ -2,13 +2,13 @@ package org.triplea.sound;
 
 import games.strategy.engine.data.properties.PropertiesUi;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import java.util.List;
-import javax.swing.JFrame;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
-import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
 import org.triplea.swing.JMenuItemBuilder;
 import org.triplea.swing.JMenuItemCheckBoxBuilder;
 import org.triplea.swing.key.binding.KeyCode;
@@ -32,39 +32,27 @@ public final class SoundOptions {
   }
 
   private static void showSoundOptions() {
-    final String ok = I18n.text("common.ok");
-    final String cancel = I18n.text("common.cancel");
-    final String selectAll = I18n.text("calc.SoundOptions.selectAll");
-    final String selectNone = I18n.text("calc.SoundOptions.selectNone");
-
     final List<SoundOptionCheckBox> properties = SoundPath.getSoundOptions();
-    final JScrollPane scroll = new JScrollPane(new PropertiesUi(properties, true));
-    scroll.setBorder(null);
-    scroll.getViewport().setBorder(null);
-    final JOptionPane pane =
-        new JOptionPane(
-            scroll,
-            JOptionPane.PLAIN_MESSAGE,
-            JOptionPane.DEFAULT_OPTION,
+    Messages.ask(
             null,
-            new Object[] {ok, selectAll, selectNone, cancel});
-    // use default frame to avoid button action dependency to itself
-    JFrame defaultFrame = null;
-    pane.createDialog(defaultFrame, I18n.text("calc.SoundOptions.title")).setVisible(true);
-    final Object pressedButton = pane.getValue();
-    if (pressedButton == null || pressedButton.equals(cancel)) {
+            JOptionPane.PLAIN_MESSAGE,
+            I18n.text("calc.SoundOptions.title"),
+            new PropertiesUi(properties, true),
+            I18n.text("common.ok"),
+            I18n.text("calc.SoundOptions.selectAll"),
+            I18n.text("calc.SoundOptions.selectNone"),
+            I18n.text("common.cancel"))
+        .thenAccept(option -> SwingUtilities.invokeLater(() -> save(properties, option)));
+  }
+
+  private static void save(final List<SoundOptionCheckBox> properties, final int option) {
+    if (option < 0 || option > 2) {
       return;
     }
-    if (pressedButton.equals(selectAll)) {
-      for (final SoundOptionCheckBox property : properties) {
-        property.setValue(true);
-      }
-    } else if (pressedButton.equals(selectNone)) {
-      for (final SoundOptionCheckBox property : properties) {
-        property.setValue(false);
-      }
-    }
     for (final SoundOptionCheckBox property : properties) {
+      if (option > 0) {
+        property.setValue(option == 1);
+      }
       ClipPlayer.setSoundClipMute(property.getClipName(), !property.getValue());
     }
     ClipPlayer.saveSoundPreferences();

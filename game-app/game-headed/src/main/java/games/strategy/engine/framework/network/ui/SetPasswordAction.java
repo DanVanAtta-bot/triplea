@@ -3,13 +3,13 @@ package games.strategy.engine.framework.network.ui;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
+import games.strategy.engine.framework.ui.Messages;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.event.ActionEvent;
 import javax.annotation.Nullable;
 import javax.swing.AbstractAction;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 
@@ -38,20 +38,14 @@ public class SetPasswordAction extends AbstractAction {
     panel.setLayout(new BorderLayout());
     panel.add(label, BorderLayout.NORTH);
     panel.add(passwordField, BorderLayout.CENTER);
-    final int selectedOption =
-        JOptionPane.showOptionDialog(
-            JOptionPane.getFrameForComponent(parent),
-            panel,
-            I18n.text("setup.SetPasswordAction.enterPassword.title"),
-            JOptionPane.OK_CANCEL_OPTION,
-            JOptionPane.PLAIN_MESSAGE,
-            null,
-            null,
-            null);
-    if (selectedOption != JOptionPane.OK_OPTION) {
-      return;
-    }
-    final String password = new String(passwordField.getPassword());
+    Messages.confirm(
+        parent,
+        I18n.text("setup.SetPasswordAction.enterPassword.title"),
+        panel,
+        () -> setPassword(new String(passwordField.getPassword())));
+  }
+
+  private void setPassword(final String password) {
     final boolean passworded;
     if (!password.isBlank()) {
       validator.setGamePassword(password);

@@ -9,6 +9,7 @@ import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.engine.framework.lookandfeel.RelationshipColorScheme;
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.EmailProviderPreset;
 import games.strategy.engine.framework.system.HttpProxy;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.engine.posted.game.pbf.NodeBbTokenGenerator;
 import games.strategy.engine.posted.game.pbf.NodeBbTokenGenerator.TokenInfo;
@@ -34,10 +35,8 @@ import javax.swing.JCheckBox;
 import javax.swing.JColorChooser;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JRadioButton;
@@ -551,17 +550,11 @@ final class SelectionComponentFactory {
         panels[1].setColorTransparencySelectionEnabled(false);
         chooser.setChooserPanels(new AbstractColorChooserPanel[] {panels[0], panels[1]});
         chooser.setPreviewPanel(newColorPreview(title, chooser));
-        final JDialog dialog =
-            JColorChooser.createDialog(
-                button,
-                I18n.text(
-                    "settings.SelectionComponentFactory.relationshipColors.chooserTitle", title),
-                true,
-                chooser,
-                e -> showColor(chooser.getColor()),
-                null);
-        dialog.setVisible(true);
-        dialog.dispose();
+        Messages.confirm(
+            button,
+            I18n.text("settings.SelectionComponentFactory.relationshipColors.chooserTitle", title),
+            chooser,
+            () -> showColor(chooser.getColor()));
       }
 
       private void showColor(final Color newColor) {
@@ -696,8 +689,8 @@ final class SelectionComponentFactory {
       }
 
       private void showInvalidUriError(final String errorMessage, final String fieldValue) {
-        SwingComponents.showError(
-            null,
+        Messages.showError(
+            selectionPanel,
             I18n.text("settings.SelectionComponentFactory.dice.invalidUri.title"),
             I18n.text(
                 "settings.SelectionComponentFactory.dice.invalidUri.message",
@@ -781,30 +774,30 @@ final class SelectionComponentFactory {
                                     .collect(Collectors.toList());
                             final JComboBox<String> comboBox =
                                 JComboBoxBuilder.builder().items(selections).build();
-                            if (JOptionPane.showConfirmDialog(
-                                    this.panel.getParent(),
-                                    new JPanelBuilder().add(comboBox).build(),
-                                    I18n.text(
-                                        "settings.SelectionComponentFactory.email.selectPreset"),
-                                    JOptionPane.OK_CANCEL_OPTION)
-                                == JOptionPane.OK_OPTION) {
+                            Messages.confirm(
+                                this.panel,
+                                I18n.text("settings.SelectionComponentFactory.email.selectPreset"),
+                                comboBox,
+                                () ->
+                                    EmailProviderPreset.lookupByName(
+                                            (String) comboBox.getSelectedItem())
+                                        .ifPresent(
+                                            preset -> {
+                                              ClientSetting.emailProvider.setValue(
+                                                  preset.getName());
 
-                              EmailProviderPreset.lookupByName((String) comboBox.getSelectedItem())
-                                  .ifPresent(
-                                      preset -> {
-                                        ClientSetting.emailProvider.setValue(preset.getName());
+                                              serverField.setText(preset.getServer());
+                                              ClientSetting.emailServerHost.setValue(
+                                                  preset.getServer());
 
-                                        serverField.setText(preset.getServer());
-                                        ClientSetting.emailServerHost.setValue(preset.getServer());
+                                              portSpinner.setValue(preset.getPort());
+                                              ClientSetting.emailServerPort.setValue(
+                                                  preset.getPort());
 
-                                        portSpinner.setValue(preset.getPort());
-                                        ClientSetting.emailServerPort.setValue(preset.getPort());
-
-                                        tlsCheckBox.setSelected(preset.isUseTlsByDefault());
-                                        ClientSetting.emailServerSecurity.setValueAndFlush(
-                                            preset.isUseTlsByDefault());
-                                      });
-                            }
+                                              tlsCheckBox.setSelected(preset.isUseTlsByDefault());
+                                              ClientSetting.emailServerSecurity.setValueAndFlush(
+                                                  preset.isUseTlsByDefault());
+                                            }));
                           })
                       .build())
               .addLeftJustified(new JLabel(I18n.text("common.username")))

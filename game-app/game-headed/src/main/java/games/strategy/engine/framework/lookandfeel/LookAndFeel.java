@@ -7,6 +7,7 @@ import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.data.RelationshipType;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.system.SystemProperties;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
 import games.strategy.triplea.settings.ClientSetting;
@@ -16,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.UnsupportedLookAndFeelException;
@@ -51,11 +51,10 @@ public final class LookAndFeel {
         gameSetting -> {
           setupLookAndFeel(gameSetting.getValueOrThrow());
           onLookAndFeelChanged.run();
-          JOptionPane.showMessageDialog(
+          Messages.showWarning(
               null,
-              I18n.text("settings.LookAndFeel.restart.message"),
               I18n.text("settings.LookAndFeel.restart.title"),
-              JOptionPane.WARNING_MESSAGE);
+              I18n.text("settings.LookAndFeel.restart.message"));
         });
     // Unlike a theme change, a scale change applies live: re-install, then repaint open windows.
     ClientSetting.uiScalePercent.addListener(

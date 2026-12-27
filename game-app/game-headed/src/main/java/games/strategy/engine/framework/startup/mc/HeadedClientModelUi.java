@@ -8,12 +8,15 @@ import games.strategy.engine.framework.startup.ui.ClientOptions;
 import games.strategy.engine.framework.startup.ui.ToolPanel;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameFileSelector;
 import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.framework.ui.background.WaitWindow;
 import games.strategy.triplea.UrlConstants;
 import java.awt.Component;
 import java.awt.Frame;
 import java.io.IOException;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import javax.annotation.Nullable;
 import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
@@ -21,11 +24,9 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.chat.ChatModel;
 import org.triplea.java.Interruptibles;
-import org.triplea.swing.DialogBuilder;
 import org.triplea.swing.EventThreadJOptionPane;
 import org.triplea.swing.EventThreadJOptionPane.ConfirmDialogType;
 import org.triplea.swing.SwingAction;
-import org.triplea.swing.SwingComponents;
 
 /** Swing implementation of {@link ClientModelUi}. */
 @Slf4j
@@ -39,6 +40,8 @@ public class HeadedClientModelUi implements ClientModelUi {
   private volatile boolean isFormShown;
 
   private volatile boolean hasPlayerLeft;
+
+  @Nullable private volatile CompletableFuture<Integer> passwordQuestion;
 
   /** Runs if the player leaves the form, also while the connection is being made. */
   @Setter private Runnable onPlayerLeft = () -> {};
@@ -79,6 +82,8 @@ public class HeadedClientModelUi implements ClientModelUi {
           if (isFormShown) {
             isFormShown = false;
             hasPlayerLeft = true;
+            Optional.ofNullable(passwordQuestion)
+                .ifPresent(question -> question.complete(JOptionPane.CLOSED_OPTION));
             onPlayerLeft.run();
           }
         });
@@ -104,50 +109,35 @@ public class HeadedClientModelUi implements ClientModelUi {
 
   @Override
   public String promptForPassword() {
-    return Interruptibles.awaitResult(
-            () ->
-                SwingAction.invokeAndWaitResult(
-                    () -> {
-                      final JPasswordField passwordField = new JPasswordField();
-                      passwordField.setColumns(15);
-                      final JOptionPane optionPane =
-                          new JOptionPane(
-                              passwordField,
-                              JOptionPane.QUESTION_MESSAGE,
-                              JOptionPane.DEFAULT_OPTION) {
-                            private static final long serialVersionUID = -6461902648509091914L;
-
-                            @Override
-                            public void selectInitialValue() {
-                              super.selectInitialValue();
-                              passwordField.requestFocusInWindow();
-                            }
-                          };
-                      optionPane
-                          .createDialog(ui, I18n.text("setup.ClientLogin.enterPassword"))
-                          .setVisible(true);
-                      return new String(passwordField.getPassword());
-                    }))
-        .result
-        .orElse("");
+    final JPasswordField passwordField = new JPasswordField(15);
+    passwordQuestion =
+        Messages.ask(
+            ui,
+            JOptionPane.QUESTION_MESSAGE,
+            I18n.text("setup.ClientLogin.enterPassword"),
+            passwordField,
+            I18n.text("common.ok"),
+            I18n.text("common.cancel"));
+    if (hasPlayerLeft) {
+      passwordQuestion.complete(JOptionPane.CLOSED_OPTION);
+    }
+    return passwordQuestion.join() == 0 ? new String(passwordField.getPassword()) : "";
   }
 
   @Override
   public void showAlreadyLoggedIn(final String assignedName) {
-    DialogBuilder.builder()
-        .parent(null)
-        .title(I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn.title"))
-        .infoMessage(I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn", assignedName))
-        .showDialog();
+    Messages.showWarning(
+        null,
+        I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn.title"),
+        I18n.text("setup.ClientQuarantineConversation.alreadyLoggedIn", assignedName));
   }
 
   @Override
   public void showInvalidPort(final int port) {
-    EventThreadJOptionPane.showMessageDialog(
+    Messages.showError(
         ui,
-        I18n.text("setup.Common.invalidPort", port),
-        I18n.text("common.error"),
-        JOptionPane.ERROR_MESSAGE);
+        I18n.text("setup.ClientModel.cannotConnect.title"),
+        I18n.text("setup.Common.invalidPort", port));
   }
 
   @Override
@@ -155,7 +145,7 @@ public class HeadedClientModelUi implements ClientModelUi {
     if (hasPlayerLeft) {
       return;
     }
-    EventThreadJOptionPane.showMessageDialog(ui, message);
+    Messages.showError(ui, I18n.text("setup.ClientModel.cannotConnect.title"), message);
   }
 
   @Override
@@ -163,7 +153,7 @@ public class HeadedClientModelUi implements ClientModelUi {
     if (hasPlayerLeft) {
       return;
     }
-    SwingComponents.showError(
+    Messages.showError(
         parent,
         I18n.text("setup.ClientModel.cannotConnect.title"),
         I18n.text("setup.ClientModel.cannotConnect", errorMessage, UrlConstants.USER_GUIDE));
@@ -174,24 +164,25 @@ public class HeadedClientModelUi implements ClientModelUi {
     SwingUtilities.invokeLater(
         () -> {
           showSelectType.run();
-          EventThreadJOptionPane.showMessageDialog(
-              ui, I18n.text("setup.ClientModel.cannotJoin", reason));
+          Messages.showError(
+              ui,
+              I18n.text("setup.ClientModel.cannotConnect.title"),
+              I18n.text("setup.ClientModel.cannotJoin", reason));
         });
   }
 
   @Override
   public void showConnectionLost(final String reason) {
-    EventThreadJOptionPane.showMessageDialog(
+    Messages.showError(
         ui,
+        I18n.text("setup.ClientModel.connectionLost.title"),
         (reason.isEmpty()
                 ? I18n.text("setup.ClientModel.connectionLost")
                 : I18n.text("setup.ClientModel.connectionLost.reason", reason))
             + "\n\n"
             + I18n.text(
                 "setup.ClientModel.connectionLost.saveCopy",
-                I18n.text("setup.ClientModel.playOnFromCopy")),
-        I18n.text("setup.ClientModel.connectionLost.title"),
-        JOptionPane.ERROR_MESSAGE);
+                I18n.text("setup.ClientModel.playOnFromCopy")));
   }
 
   @Override

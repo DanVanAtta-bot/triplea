@@ -3,6 +3,7 @@ package games.strategy.engine.chat;
 import com.google.common.annotations.VisibleForTesting;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.messages.ModeratorMessage;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -34,7 +35,6 @@ import org.jetbrains.annotations.NonNls;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.lobby.web.socket.messages.envelopes.chat.ChatParticipant;
 import org.triplea.java.StringUtils;
-import org.triplea.swing.EventThreadJOptionPane;
 import org.triplea.swing.SwingAction;
 
 /** A UI component that displays the players participating in a chat. */
@@ -193,32 +193,29 @@ public class ChatPlayerPanel extends JPanel implements ChatPlayerListener {
           final Action disconnect =
               SwingAction.of(
                   I18n.text("lobby.ChatPlayerPanel.disconnect", clickedOn.getUserName()),
-                  e -> {
-                    if (EventThreadJOptionPane.showConfirmDialog(
-                        panelReference,
-                        I18n.text(
-                            "lobby.ChatPlayerPanel.disconnect.confirm", clickedOn.getUserName()),
-                        I18n.text("lobby.ChatPlayerPanel.disconnect.title"),
-                        EventThreadJOptionPane.ConfirmDialogType.YES_NO)) {
-                      chat.getMessengers()
-                          .sendToServer(ModeratorMessage.newDisconnect(clickedOn.getUserName()));
-                    }
-                  });
+                  e ->
+                      Messages.confirm(
+                          panelReference,
+                          I18n.text("lobby.ChatPlayerPanel.disconnect.title"),
+                          I18n.text(
+                              "lobby.ChatPlayerPanel.disconnect.confirm", clickedOn.getUserName()),
+                          () ->
+                              chat.getMessengers()
+                                  .sendToServer(
+                                      ModeratorMessage.newDisconnect(clickedOn.getUserName()))));
           // TODO: add check for if we are moderator
 
           final Action ban =
               SwingAction.of(
                   I18n.text("lobby.ChatPlayerPanel.ban", clickedOn.getUserName()),
-                  e -> {
-                    if (EventThreadJOptionPane.showConfirmDialog(
-                        panelReference,
-                        I18n.text("lobby.ChatPlayerPanel.ban.confirm", clickedOn.getUserName()),
-                        I18n.text("lobby.ChatPlayerPanel.ban.title"),
-                        EventThreadJOptionPane.ConfirmDialogType.YES_NO)) {
-                      chat.getMessengers()
-                          .sendToServer(ModeratorMessage.newBan(clickedOn.getUserName()));
-                    }
-                  });
+                  e ->
+                      Messages.confirm(
+                          panelReference,
+                          I18n.text("lobby.ChatPlayerPanel.ban.title"),
+                          I18n.text("lobby.ChatPlayerPanel.ban.confirm", clickedOn.getUserName()),
+                          () ->
+                              chat.getMessengers()
+                                  .sendToServer(ModeratorMessage.newBan(clickedOn.getUserName()))));
 
           final Action mute =
               SwingAction.of(

@@ -11,6 +11,7 @@ import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListi
 import games.strategy.engine.framework.map.listing.MapListingFetcher;
 import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.framework.ui.background.BackgroundTaskRunner;
 import games.strategy.triplea.EngineImageLoader;
 import java.awt.BorderLayout;
@@ -120,7 +121,10 @@ public class DownloadMapsWindow extends JPanel {
             .toList());
 
     if (!unknownMapNames.isEmpty()) {
-      SwingComponents.newMessageDialog(this, formatIgnoredPendingMapsMessage(unknownMapNames));
+      Messages.showWarning(
+          this,
+          I18n.text("setup.DownloadMapsWindow.title"),
+          formatIgnoredPendingMapsMessage(unknownMapNames));
     }
 
     tabbedPane = newAvailableInstalledTabbedPanel();

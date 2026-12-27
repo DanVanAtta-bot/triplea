@@ -1,6 +1,7 @@
 package games.strategy.triplea.settings.lobby;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.settings.SelectionComponent;
 import java.net.URI;
@@ -18,7 +19,6 @@ import javax.swing.JTextField;
 import org.triplea.java.StringUtils;
 import org.triplea.java.exception.UnhandledSwitchCaseException;
 import org.triplea.swing.JTextFieldBuilder;
-import org.triplea.swing.SwingComponents;
 import org.triplea.swing.jpanel.JPanelBuilder;
 import org.triplea.ui.events.queue.ViewClass;
 
@@ -136,8 +136,8 @@ class LobbySelectionView
   public void save(final SaveContext context) {
     final String uri = uriField.getText().trim();
     if (!uri.startsWith("http://") && !uri.startsWith("https://")) {
-      SwingComponents.showError(
-          null,
+      Messages.showError(
+          uiComponent,
           I18n.text("settings.LobbySelectionView.invalidUri.title"),
           I18n.text("settings.LobbySelectionView.invalidUri.scheme", uri));
     } else {
@@ -146,8 +146,8 @@ class LobbySelectionView
         final URI newLobbyUri = new URI(StringUtils.truncateEnding(uri, "/"));
         context.setValue(ClientSetting.lobbyUri, newLobbyUri);
       } catch (final URISyntaxException e) {
-        SwingComponents.showError(
-            null,
+        Messages.showError(
+            uiComponent,
             I18n.text("settings.LobbySelectionView.invalidUri.title"),
             I18n.text("settings.LobbySelectionView.invalidUri.message", uri, e.getMessage()));
       }

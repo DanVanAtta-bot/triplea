@@ -8,6 +8,7 @@ import com.install4j.api.update.UpdateChecker;
 import com.install4j.api.update.UpdateDescriptorEntry;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.UrlConstants;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
@@ -19,7 +20,6 @@ import javax.swing.JOptionPane;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.triplea.config.product.ProductVersionReader;
-import org.triplea.swing.SwingComponents;
 import org.triplea.util.ExitStatus;
 
 /**
@@ -97,7 +97,8 @@ class EngineUpdater {
       throw new IOException("install4j did not start the installer of " + newVersion);
     } catch (final IOException e) {
       log.warn("Could not update", e);
-      SwingComponents.showError(
+      MainFrame.show();
+      Messages.showError(
           parent,
           I18n.text("setup.EngineVersionCheck.title"),
           I18n.text("setup.EngineUpdater.notStarted", UrlConstants.DOWNLOAD_WEBSITE));
@@ -110,13 +111,15 @@ class EngineUpdater {
   private static boolean isOnlyProcess(final Component parent) {
     while (OtherTripleAProcesses.isAnyRunning()) {
       final int selectedOption =
-          JOptionPane.showConfirmDialog(
-              parent,
-              I18n.text("setup.EngineUpdater.otherWindow"),
-              I18n.text("setup.EngineVersionCheck.title"),
-              JOptionPane.OK_CANCEL_OPTION,
-              JOptionPane.WARNING_MESSAGE);
-      if (selectedOption != JOptionPane.OK_OPTION) {
+          Messages.ask(
+                  parent,
+                  JOptionPane.WARNING_MESSAGE,
+                  I18n.text("setup.EngineVersionCheck.title"),
+                  I18n.text("setup.EngineUpdater.otherWindow"),
+                  I18n.text("common.ok"),
+                  I18n.text("common.cancel"))
+              .join();
+      if (selectedOption != 0) {
         return false;
       }
     }

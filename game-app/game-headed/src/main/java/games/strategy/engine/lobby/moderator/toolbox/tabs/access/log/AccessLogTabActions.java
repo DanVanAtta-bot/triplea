@@ -107,16 +107,15 @@ class AccessLogTabActions {
           .parent(parentFrame)
           .actionName(ActionName.BAN)
           .build()
-          .prompt()
-          .map(
+          .prompt(
               duration ->
-                  BanData.builder()
-                      .actionDuration(duration)
-                      .username(username)
-                      .ip(ip)
-                      .hashedMac(hashedMac)
-                      .build())
-          .ifPresent(this::confirmAndExecuteBan);
+                  confirmAndExecuteBan(
+                      BanData.builder()
+                          .actionDuration(duration)
+                          .username(username)
+                          .ip(ip)
+                          .hashedMac(hashedMac)
+                          .build()));
     };
   }
 

@@ -1,57 +1,52 @@
 package games.strategy.engine.framework.ui;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
-import games.strategy.ui.Util;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.Frame;
+import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
-import javax.swing.JDialog;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.KeyStroke;
 import lombok.experimental.UtilityClass;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JLabelBuilder;
 import org.triplea.swing.SwingComponents;
-import org.triplea.swing.jpanel.JPanelBuilder;
-import org.triplea.swing.key.binding.KeyCode;
-import org.triplea.swing.key.binding.SwingKeyBinding;
 
-/**
- * Use to display a modal dialog that prompts the user to select a game (map) from the list of
- * installed games (maps).
- */
+/** Lets the player select a game (map) from the installed ones, in place of the current screen. */
 @UtilityClass
 public class GameChooser {
 
   /**
-   * Displays the Game Chooser dialog and invokes the gameChosenCallback if a game is selected.
-   * Blocking, blocks until the dialog is closed.
+   * Shows the games, until the player selects or cancels.
    *
    * @param gameChosenCallback The callback invoked when a game is chosen.
    */
   public static void chooseGame(
-      final Frame owner,
       final InstalledMapsListing installedMapsListing,
       final String gameName,
       final Consumer<Path> gameChosenCallback) {
 
-    final JDialog dialog = new JDialog(owner, I18n.text("setup.GameChooser.title"), true);
-    dialog.setLayout(new BorderLayout());
+    final JPanel chooser = new JPanel(new BorderLayout());
 
     final DefaultListModel<DefaultGameChooserEntry> gameChooserModel = new DefaultListModel<>();
     installedMapsListing //
@@ -69,10 +64,14 @@ public class GameChooser {
           .ifPresent(entry -> gameList.setSelectedValue(entry, true));
     }
 
+    final JLabel titleLabel = new JLabel(I18n.text("setup.GameChooser.title"));
+    titleLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, "h1");
+    titleLabel.setBorder(BorderFactory.createEmptyBorder(12, 10, 0, 10));
+
     final JSplitPane mainSplit = new JSplitPane();
     mainSplit.setDividerLocation(250);
     mainSplit.setResizeWeight(0.0);
-    dialog.add(mainSplit, BorderLayout.CENTER);
+    chooser.add(mainSplit, BorderLayout.CENTER);
     final JPanel leftPanel = new JPanel();
     leftPanel.setLayout(new GridBagLayout());
     leftPanel.add(
@@ -124,26 +123,33 @@ public class GameChooser {
 
     final Runnable selectAndReturn =
         () -> {
-          dialog.setVisible(false);
+          MainFrame.closeCover();
           Optional.ofNullable(gameList.getSelectedValue())
               .flatMap(DefaultGameChooserEntry::getGameXmlFilePath)
               .ifPresent(gameChosenCallback);
         };
 
     final JButton cancelButton =
-        new JButtonBuilder(I18n.text("common.cancel")).actionListener(dialog::dispose).build();
-    SwingKeyBinding.addKeyBinding(cancelButton, KeyCode.ESCAPE, dialog::dispose);
-
-    final JPanel buttonsPanel =
-        new JPanelBuilder()
-            .boxLayoutHorizontal()
-            .addHorizontalStrut(30)
-            .add(Box.createGlue())
-            .add(new JButtonBuilder(I18n.text("common.ok")).actionListener(selectAndReturn).build())
-            .add(cancelButton)
-            .add(Box.createGlue())
+        new JButtonBuilder(I18n.text("common.cancel"))
+            .actionListener(MainFrame::closeCover)
             .build();
-    dialog.add(buttonsPanel, BorderLayout.SOUTH);
+    chooser.registerKeyboardAction(
+        e -> MainFrame.closeCover(),
+        KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+        JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+    // not on the buttons: there, it presses the one with the focus
+    mainSplit.registerKeyboardAction(
+        e -> selectAndReturn.run(),
+        KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0),
+        JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+
+    final JButton okButton =
+        new JButtonBuilder(I18n.text("common.ok")).actionListener(selectAndReturn).build();
+    okButton.putClientProperty(FlatClientProperties.STYLE_CLASS, "primary");
+    final JPanel buttonsPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 8));
+    buttonsPanel.add(okButton);
+    buttonsPanel.add(cancelButton);
+    chooser.add(buttonsPanel, BorderLayout.SOUTH);
 
     gameList.addListSelectionListener(
         e -> {
@@ -163,12 +169,9 @@ public class GameChooser {
           }
         });
 
-    final Dimension screenSize = Util.getScreenSize(dialog);
-    final int width = Math.clamp((int) (screenSize.width * 0.6), 800, 1180);
-    final int height = Math.max(600, (int) (screenSize.height * 0.66));
-    dialog.setSize(new Dimension(width, height));
-    dialog.setLocationRelativeTo(null);
-    dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-    dialog.setVisible(true); // Blocking and waits for user action
+    chooser.add(titleLabel, BorderLayout.NORTH);
+    MainFrame.showCover(chooser);
+    gameList.requestFocusInWindow();
+    gameList.ensureIndexIsVisible(gameList.getSelectedIndex());
   }
 }

@@ -1,13 +1,13 @@
 package games.strategy.engine.framework.map.download;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.experimental.UtilityClass;
-import org.triplea.swing.SwingComponents;
 
 @UtilityClass
 class FileSystemAccessStrategy {
@@ -17,7 +17,8 @@ class FileSystemAccessStrategy {
       final Function<ManagedMap, Boolean> mapDeleteAction,
       final List<ManagedMap> toRemove,
       final Consumer<List<ManagedMap>> removeAction) {
-    SwingComponents.promptUser(
+    Messages.confirm(
+        parentFrame,
         I18n.text("setup.FileSystemAccessStrategy.remove.title"),
         "<html>"
             + (toRemove.size() == 1
@@ -25,6 +26,7 @@ class FileSystemAccessStrategy {
                 : I18n.text("setup.FileSystemAccessStrategy.remove.many", toRemove.size()))
             + formatMapList(toRemove, ManagedMap::getMapName)
             + "</html>",
+        I18n.text("setup.DownloadMapsWindow.remove"),
         newRemoveMapAction(parentFrame, mapDeleteAction, toRemove, removeAction));
   }
 
@@ -60,8 +62,9 @@ class FileSystemAccessStrategy {
       final List<ManagedMap> mapList,
       final Function<ManagedMap, String> outputFunction) {
 
-    SwingComponents.newMessageDialog(
+    Messages.showInfo(
         parentFrame,
+        I18n.text("setup.DownloadMapsWindow.title"),
         "<html>" + message + "<br /> " + formatMapList(mapList, outputFunction) + "</html>");
   }
 

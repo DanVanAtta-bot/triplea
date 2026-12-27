@@ -5,6 +5,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.map.listing.MapListingFetcher;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.ClientSetting;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -14,7 +15,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 import org.triplea.http.client.lobby.maps.listing.MapDownloadItem;
-import org.triplea.swing.SwingComponents;
 
 @UtilityClass
 class UpdatedMapsCheck {
@@ -72,9 +72,11 @@ class UpdatedMapsCheck {
       text.append("<li> ").append(mapName).append("</li>");
     }
     text.append("</ul></html>");
-    SwingComponents.promptUser(
+    Messages.confirm(
+        null,
         I18n.text("setup.UpdatedMapsCheck.title"),
         text.toString(),
+        I18n.text("setup.DownloadMapsWindow.update"),
         () -> DownloadMapsWindow.showDownloadMapsWindowAndDownload(outOfDateMapNames));
   }
 }

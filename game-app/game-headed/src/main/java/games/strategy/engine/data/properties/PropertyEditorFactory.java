@@ -1,6 +1,6 @@
 package games.strategy.engine.data.properties;
 
-import java.awt.Color;
+import games.strategy.engine.framework.ui.Messages;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -15,7 +15,6 @@ import javax.swing.JLabel;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.SwingUtilities;
 import lombok.experimental.UtilityClass;
 import org.triplea.swing.IntTextField;
 
@@ -71,12 +70,15 @@ public class PropertyEditorFactory {
         new MouseAdapter() {
           @Override
           public void mouseClicked(final MouseEvent e) {
-            final Color colorSelected =
-                JColorChooser.showDialog(label, "Choose color", property.getValue());
-            if (colorSelected != null) {
-              property.setValue(colorSelected);
-              SwingUtilities.invokeLater(label::repaint);
-            }
+            final JColorChooser chooser = new JColorChooser(property.getValue());
+            Messages.confirm(
+                label,
+                "Choose color",
+                chooser,
+                () -> {
+                  property.setValue(chooser.getColor());
+                  label.repaint();
+                });
           }
         });
     return label;

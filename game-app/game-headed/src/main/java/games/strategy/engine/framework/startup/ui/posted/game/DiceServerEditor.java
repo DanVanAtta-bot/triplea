@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.ui.posted.game;
 
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.random.IRemoteDiceServer;
 import games.strategy.engine.random.MartiDiceRoller;
 import games.strategy.engine.random.PbemDiceRoller;
@@ -14,7 +15,6 @@ import java.awt.Insets;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -39,11 +39,10 @@ public class DiceServerEditor extends JPanel {
       new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               () ->
-                  JOptionPane.showMessageDialog(
+                  Messages.showText(
                       this,
-                      new JLabel(I18n.text("setup.DiceServerEditor.help")),
                       I18n.text("setup.DiceServerEditor.help.title"),
-                      JOptionPane.INFORMATION_MESSAGE))
+                      I18n.text("setup.DiceServerEditor.help")))
           .toolTip(I18n.text("setup.Common.help.Tltp"))
           .build();
   private final JButton testDiceButton =
@@ -195,7 +194,7 @@ public class DiceServerEditor extends JPanel {
     testDiceButton.addActionListener(
         e -> {
           final PbemDiceRoller random = new PbemDiceRoller(newDiceServer());
-          random.test();
+          random.test(this);
         });
 
     diceRollerOptions.add(

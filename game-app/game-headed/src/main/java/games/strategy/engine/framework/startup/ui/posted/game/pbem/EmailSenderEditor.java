@@ -3,6 +3,7 @@ package games.strategy.engine.framework.startup.ui.posted.game.pbem;
 import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.posted.game.HelpTexts;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.BooleanClientSettingPersistence;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Component;
@@ -13,7 +14,6 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
@@ -61,11 +61,10 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
       new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               () ->
-                  JOptionPane.showMessageDialog(
+                  Messages.showText(
                       contents,
-                      new JLabel(viewModel.getEmailHelpText()),
                       I18n.text("setup.EmailSenderEditor.help.title"),
-                      JOptionPane.INFORMATION_MESSAGE))
+                      viewModel.getEmailHelpText()))
           .toolTip(I18n.text("setup.Common.help.Tltp"))
           .build();
 
@@ -161,11 +160,10 @@ public class EmailSenderEditor implements ViewModelListener<EmailSenderEditorVie
       new JButtonBuilder(I18n.text("common.help"))
           .actionListener(
               button ->
-                  JOptionPane.showMessageDialog(
+                  Messages.showText(
                       button,
-                      HelpTexts.rememberPlayByEmailPassword(),
                       I18n.text("common.rememberPassword"),
-                      JOptionPane.INFORMATION_MESSAGE))
+                      HelpTexts.rememberPlayByEmailPassword()))
           .build();
 
   private final JCheckBox sendEmailAfterCombatMoveCheckBox =

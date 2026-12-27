@@ -1,6 +1,7 @@
 package games.strategy.engine.chat;
 
 import games.strategy.engine.framework.I18n;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.BorderLayout;
 import java.awt.Container;
@@ -12,7 +13,6 @@ import javax.swing.Action;
 import javax.swing.BoundedRangeModel;
 import javax.swing.InputMap;
 import javax.swing.JButton;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
@@ -62,14 +62,12 @@ public class ChatMessagePanel extends JPanel implements ChatMessageListener {
       SwingAction.of(
           I18n.text("lobby.ChatMessagePanel.setStatus"),
           e -> {
-            final String status =
-                JOptionPane.showInputDialog(
-                    JOptionPane.getFrameForComponent(ChatMessagePanel.this),
-                    I18n.text("lobby.ChatMessagePanel.enterStatus"),
-                    "");
-            if (status != null) {
-              chat.updateStatus(status.trim());
-            }
+            final JTextField status = new JTextField(30);
+            Messages.confirm(
+                ChatMessagePanel.this,
+                I18n.text("lobby.ChatMessagePanel.enterStatus"),
+                status,
+                () -> chat.updateStatus(status.getText().trim()));
           });
   private final ChatSoundProfile chatSoundProfile;
 
