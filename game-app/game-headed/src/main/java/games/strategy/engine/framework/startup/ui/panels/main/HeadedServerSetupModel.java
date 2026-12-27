@@ -13,6 +13,7 @@ import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.engine.framework.startup.ui.ClientSetupPanel;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MetaSetupPanel;
+import games.strategy.engine.framework.startup.ui.RecentSaves.RecentSave;
 import games.strategy.engine.framework.startup.ui.ServerSetupPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.ToolPanel;
@@ -20,6 +21,7 @@ import games.strategy.engine.framework.startup.ui.ToolPanel.Tool;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.GameSelectorModel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.PbemSetupPanel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.PbfSetupPanel;
+import games.strategy.engine.framework.ui.MainFrame;
 import games.strategy.engine.lobby.client.login.LobbyLogin;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
@@ -58,7 +60,17 @@ public class HeadedServerSetupModel {
   @Getter @Setter private JFrame ui;
 
   public void showSelectType() {
-    setGameTypePanel(new MetaSetupPanel(), null);
+    setGameTypePanel(new MetaSetupPanel(this::continueGame), null);
+  }
+
+  private void continueGame(final RecentSave save) {
+    if (MainFrame.openSaveFile(save.file().path())) {
+      switch (save.content().wayToPlay()) {
+        case FORUM -> showPbf();
+        case EMAIL -> showPbem();
+        case LOCAL -> showLocal();
+      }
+    }
   }
 
   public void showLocal() {

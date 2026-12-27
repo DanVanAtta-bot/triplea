@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Observable;
 import java.util.Observer;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.annotation.Nullable;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -374,7 +375,9 @@ public final class GameSelectorPanel extends JPanel implements Observer {
         .ifPresent(this::loadSaveFile);
   }
 
-  public void loadSaveFile(final Path file) {
+  /** Returns whether the file was loaded. */
+  public boolean loadSaveFile(final Path file) {
+    final AtomicBoolean isLoaded = new AtomicBoolean();
     TaskRunner.builder()
         .waitDialogTitle(I18n.text("setup.GameSelectorPanel.loadingSaveGame"))
         .exceptionHandler(
@@ -390,7 +393,8 @@ public final class GameSelectorPanel extends JPanel implements Observer {
                                 UrlConstants.GITHUB_ISSUES))
                         .build()))
         .build()
-        .run(() -> model.loadSave(file));
+        .run(() -> isLoaded.set(model.loadSave(file)));
+    return isLoaded.get();
   }
 
   private void selectGameFile() {

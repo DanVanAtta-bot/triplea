@@ -170,6 +170,11 @@ public class MainFrame {
     instance.quitActions.add(onQuitAction);
   }
 
+  /** Loads a saved game, behind a wait dialog. Returns false if it can't be loaded. */
+  public static boolean openSaveFile(final Path file) {
+    return instance.mainPanel.loadSaveFile(file);
+  }
+
   public static void loadSaveFile(final Path file) {
     loadSaveFileImpl(file, Instant.now());
   }

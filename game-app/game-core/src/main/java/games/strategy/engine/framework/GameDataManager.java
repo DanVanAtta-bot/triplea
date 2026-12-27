@@ -73,17 +73,10 @@ public final class GameDataManager {
    */
   public static Optional<GameData> loadGame(final InputStream is) {
     try (GZIPInputStream gzip = new GZIPInputStream(is)) {
-      // Both formats are GZIP-wrapped; the first decompressed bytes tell them apart: the text
-      // format starts with an ASCII sentinel, a legacy save with the Java serialization magic.
       final BufferedInputStream input = new BufferedInputStream(gzip);
-      input.mark(16);
-      final byte[] prefix = new byte[8];
-      final int read = input.readNBytes(prefix, 0, prefix.length);
-      input.reset();
-      if (read == prefix.length && TextGameDataFormat.startsWithSentinel(prefix)) {
-        return Optional.of(TextGameDataReader.load(input));
-      }
-      return loadGameUncompressed(input);
+      return isTextFormat(input)
+          ? Optional.of(TextGameDataReader.load(input))
+          : loadGameUncompressed(input);
     } catch (final EOFException e) {
       log.warn("Bad save game file (corrupted or truncated) try redownloading the save file.", e);
     } catch (final ZipException e) {
@@ -97,6 +90,36 @@ public final class GameDataManager {
     return Optional.empty();
   }
 
+  /**
+   * Like {@link #loadGame(Path)}, but leaves it to the caller what to do about a file that can't be
+   * loaded: nothing is logged, which would show the user an error message.
+   */
+  public static GameData loadGameOrThrow(final Path file) throws Exception {
+    try (InputStream is = new BufferedInputStream(Files.newInputStream(file));
+        BufferedInputStream input = new BufferedInputStream(new GZIPInputStream(is))) {
+      if (isTextFormat(input)) {
+        return TextGameDataReader.load(input);
+      }
+      try (ObjectInputStream objects = new ObjectInputStream(input)) {
+        // the version that saved the game
+        objects.readObject();
+        return readGameData(objects);
+      }
+    }
+  }
+
+  /**
+   * Both formats are GZIP-wrapped; the first decompressed bytes tell them apart: the text format
+   * starts with an ASCII sentinel, a legacy save with the Java serialization magic.
+   */
+  private static boolean isTextFormat(final BufferedInputStream input) throws IOException {
+    input.mark(16);
+    final byte[] prefix = new byte[8];
+    final int read = input.readNBytes(prefix, 0, prefix.length);
+    input.reset();
+    return read == prefix.length && TextGameDataFormat.startsWithSentinel(prefix);
+  }
+
   public static Optional<GameData> loadGameUncompressed(final InputStream is) throws EOFException {
     return loadGameUncompressed(is, ProductVersionReader.getCurrentVersion());
   }
@@ -108,11 +131,7 @@ public final class GameDataManager {
     try (ObjectInputStream input = new ObjectInputStream(is)) {
       // saves from before June 2026 have a Version object here
       savedBy = String.valueOf(input.readObject());
-      final GameData data = (GameData) input.readObject();
-      data.postDeSerialize();
-      loadDelegates(input, data);
-      data.fixUpNullPlayersInDelegates();
-      return Optional.of(data);
+      return Optional.of(readGameData(input));
     } catch (final EOFException e) {
       // The data is cut off, so its version is not what's wrong.
       throw e;
@@ -135,6 +154,15 @@ public final class GameDataManager {
     return theirs.matches()
         && ours.matches()
         && Integer.parseInt(theirs.group(1)) > Integer.parseInt(ours.group(1));
+  }
+
+  private static GameData readGameData(final ObjectInputStream input)
+      throws ClassNotFoundException, IOException {
+    final GameData data = (GameData) input.readObject();
+    data.postDeSerialize();
+    loadDelegates(input, data);
+    data.fixUpNullPlayersInDelegates();
+    return data;
   }
 
   private static void loadDelegates(final ObjectInputStream input, final GameData data)

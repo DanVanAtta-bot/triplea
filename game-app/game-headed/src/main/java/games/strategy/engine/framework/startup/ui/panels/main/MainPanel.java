@@ -202,8 +202,8 @@ public class MainPanel extends JPanel {
     updatePlayButtonState();
   }
 
-  public void loadSaveFile(final Path file) {
-    gameSelectorPanel.loadSaveFile(file);
+  public boolean loadSaveFile(final Path file) {
+    return gameSelectorPanel.loadSaveFile(file);
   }
 
   /** Shows the game options on staging screens whose game has any, without an idle divider. */
