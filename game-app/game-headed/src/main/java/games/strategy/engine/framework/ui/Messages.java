@@ -108,8 +108,7 @@ public class Messages {
                         closeWithParent(parent, answer);
                       }
                     },
-                    () ->
-                        answer.complete(showDialog(parent, messageType, title, message, options))));
+                    () -> showDialog(parent, messageType, title, message, answer, options)));
     return answer;
   }
 
@@ -125,11 +124,12 @@ public class Messages {
     answer.whenComplete((option, e) -> parent.removeHierarchyListener(listener));
   }
 
-  private static int showDialog(
+  private static void showDialog(
       final Component parent,
       final int messageType,
       final String title,
       final Object message,
+      final CompletableFuture<Integer> answer,
       final String... options) {
     final JPanel content = new JPanel(new BorderLayout());
     if (message instanceof JComponent component) {
@@ -157,8 +157,10 @@ public class Messages {
           }
         };
     final JDialog dialog = pane.createDialog(parent, title);
-    dialog.setVisible(true);
-    dialog.dispose();
-    return Arrays.asList(options).indexOf(pane.getValue());
+    answer.whenComplete((option, e) -> SwingUtilities.invokeLater(dialog::dispose));
+    if (!answer.isDone()) {
+      dialog.setVisible(true);
+      answer.complete(Arrays.asList(options).indexOf(pane.getValue()));
+    }
   }
 }

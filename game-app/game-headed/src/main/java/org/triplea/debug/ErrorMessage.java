@@ -3,6 +3,8 @@ package org.triplea.debug;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
+import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.EngineImageLoader;
 import games.strategy.triplea.settings.ClientSetting;
 import java.awt.Dialog;
@@ -88,12 +90,32 @@ public enum ErrorMessage {
   }
 
   /**
-   * Updates the text of the error message dialog and sets the error message dialog to visible.
+   * Shows a problem that the player can fix in the main window, if that is open. Else, or for a
+   * bug, updates the text of the error message dialog and sets the error message dialog to visible.
    * Note, we hide and reveal the error message dialog instead of creating and disposing it to avoid
    * swing component creation threading issues.
    */
   public static void show(final LoggerRecord loggerRecord) {
-    if (INSTANCE.enableErrorPopup && INSTANCE.isVisible.compareAndSet(false, true)) {
+    if (!INSTANCE.enableErrorPopup) {
+      return;
+    }
+    if (KnownCause.canBeUploaded(loggerRecord)) {
+      showWindow(loggerRecord);
+      return;
+    }
+    // a problem that the player can fix, and no reason to interrupt them
+    SwingUtilities.invokeLater(
+        () -> {
+          if (MainFrame.canShowTools()) {
+            Messages.showWarning(null, null, new ErrorMessageFormatter().apply(loggerRecord));
+          } else {
+            showWindow(loggerRecord);
+          }
+        });
+  }
+
+  private static void showWindow(final LoggerRecord loggerRecord) {
+    if (INSTANCE.isVisible.compareAndSet(false, true)) {
       INSTANCE.setUploadRecord(loggerRecord);
 
       SwingUtilities.invokeLater(
