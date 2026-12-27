@@ -8,9 +8,6 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Frame;
 import java.awt.Window;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.awt.event.KeyListener;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.HashSet;
@@ -239,11 +236,6 @@ public final class SwingComponents {
     SwingUtilities.invokeLater(() -> JOptionPane.getFrameForComponent(component).setVisible(true));
   }
 
-  public static void newMessageDialog(final Component parent, final String msg) {
-    showDialog(
-        parent, UIManager.getString("OptionPane.messageDialogTitle", parent.getLocale()), msg);
-  }
-
   public static void showDialog(final Component parent, final String title, final String message) {
     showMessage(parent, message, title, JOptionPane.INFORMATION_MESSAGE);
   }
@@ -263,16 +255,6 @@ public final class SwingComponents {
           int messageType) {
     SwingUtilities.invokeLater(
         () -> JOptionPane.showMessageDialog(parentWindow, message, title, messageType));
-  }
-
-  public static void showWarning(
-      final Component parentWindow, final String title, final String message) {
-    showMessage(parentWindow, message, title, JOptionPane.WARNING_MESSAGE);
-  }
-
-  public static void showError(
-      final Component parentWindow, final String title, final String message) {
-    showMessage(parentWindow, message, title, JOptionPane.ERROR_MESSAGE);
   }
 
   /** Displays a pop-up dialog with clickable HTML links. */
@@ -405,22 +387,6 @@ public final class SwingComponents {
   public static boolean isUsingNativeLookAndFeel() {
     return UIManager.getSystemLookAndFeelClassName()
         .equals(UIManager.getLookAndFeel().getClass().getName());
-  }
-
-  /**
-   * Creates a KeyListener that fires when the escape key is pressed.
-   *
-   * @param action The action to execute when escape key is pressed.
-   */
-  public static KeyListener escapeKeyListener(final Runnable action) {
-    return new KeyAdapter() {
-      @Override
-      public void keyPressed(final KeyEvent keyEvent) {
-        if (keyEvent.getKeyCode() == KeyEvent.VK_ESCAPE) {
-          action.run();
-        }
-      }
-    };
   }
 
   /** Redraws a component, useful if the contents of the component have been changed. */

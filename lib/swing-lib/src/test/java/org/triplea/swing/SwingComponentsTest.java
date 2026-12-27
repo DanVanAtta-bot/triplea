@@ -18,29 +18,9 @@ import org.triplea.swing.SwingComponents.DialogWithLinksParams;
 
 final class SwingComponentsTest {
   @Test
-  void showErrorPutsTheTitleInTheTitleBarAndTheMessageInTheBody() throws Exception {
-    assertThat(shownMessage(() -> SwingComponents.showError(null, "Login Failed", "Bad password")))
-        .isEqualTo(new Shown("Bad password", "Login Failed", JOptionPane.ERROR_MESSAGE));
-  }
-
-  @Test
-  void showWarningPutsTheTitleInTheTitleBarAndTheMessageInTheBody() throws Exception {
-    assertThat(shownMessage(() -> SwingComponents.showWarning(null, "Title", "Message")))
-        .isEqualTo(new Shown("Message", "Title", JOptionPane.WARNING_MESSAGE));
-  }
-
-  @Test
   void showDialogPutsTheTitleInTheTitleBarAndTheMessageInTheBody() throws Exception {
     assertThat(shownMessage(() -> SwingComponents.showDialog(null, "Title", "Message")))
         .isEqualTo(new Shown("Message", "Title", JOptionPane.INFORMATION_MESSAGE));
-  }
-
-  @Test
-  void newMessageDialogPutsTheMessageInTheBody() throws Exception {
-    final Component parent = new JPanel();
-
-    assertThat(shownMessage(() -> SwingComponents.newMessageDialog(parent, "Message")).message())
-        .isEqualTo("Message");
   }
 
   @Test
