@@ -2,10 +2,13 @@ package games.strategy.ui;
 
 import games.strategy.engine.framework.system.SystemProperties;
 import games.strategy.triplea.EngineImageLoader;
+import java.awt.AlphaComposite;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.AbstractAction;
@@ -15,6 +18,8 @@ import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JPanel;
+import javax.swing.UIManager;
+import org.jetbrains.annotations.NonNls;
 import org.triplea.swing.IntTextField;
 import org.triplea.swing.IntTextFieldChangeListener;
 
@@ -140,11 +145,25 @@ public class ScrollableTextField extends JPanel {
     if (imagesLoaded) {
       return;
     }
-    up = new ImageIcon(EngineImageLoader.loadImage("images", "up.gif"));
-    down = new ImageIcon(EngineImageLoader.loadImage("images", "down.gif"));
-    max = new ImageIcon(EngineImageLoader.loadImage("images", "max.gif"));
-    min = new ImageIcon(EngineImageLoader.loadImage("images", "min.gif"));
+    up = newArrow("up.gif");
+    down = newArrow("down.gif");
+    max = newArrow("max.gif");
+    min = newArrow("min.gif");
     imagesLoaded = true;
+  }
+
+  /** The arrows are drawn in black, which a dark theme swallows. */
+  private static Icon newArrow(final @NonNls String fileName) {
+    final BufferedImage image = EngineImageLoader.loadImage("images", fileName);
+    final BufferedImage arrow =
+        new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
+    final Graphics2D graphics = arrow.createGraphics();
+    graphics.drawImage(image, 0, 0, null);
+    graphics.setComposite(AlphaComposite.SrcIn);
+    graphics.setColor(UIManager.getColor("Button.foreground"));
+    graphics.fillRect(0, 0, arrow.getWidth(), arrow.getHeight());
+    graphics.dispose();
+    return new ImageIcon(arrow);
   }
 
   public void setMax(final int max) {
