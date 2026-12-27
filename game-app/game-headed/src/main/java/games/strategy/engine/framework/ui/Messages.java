@@ -81,8 +81,8 @@ public class Messages {
   }
 
   /**
-   * Shows a message with buttons. A question goes away unanswered if {@code parent}, unless that is
-   * a window, leaves the screen.
+   * Shows a message with buttons. It goes away unanswered if {@code parent}, unless that is a
+   * window, leaves the screen. Only a result stays, as the form that led to it may close.
    *
    * @param message A text, plain or HTML, or a component.
    * @param options The buttons. The last one does nothing.
@@ -102,7 +102,7 @@ public class Messages {
                 .ifPresentOrElse(
                     area -> {
                       area.show(messageType, title, message, List.of(options), answer);
-                      if (options.length > 1
+                      if (messageType != JOptionPane.INFORMATION_MESSAGE
                           && parent instanceof JComponent
                           && parent.isShowing()) {
                         closeWithParent(parent, answer);

@@ -112,7 +112,8 @@ public class ClientMessenger implements IClientMessenger, NioSocketListener {
       nioSocket.shutDown();
       if (conversation.getErrorMessage() != null) {
         String msg = conversation.getErrorMessage();
-        if (connectionRefusedError != null) {
+        if (connectionRefusedError != null
+            && !(connectionRefusedError instanceof CouldNotLogInException)) {
           msg += ", " + connectionRefusedError;
         }
         throw new CouldNotLogInException(msg);

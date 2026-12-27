@@ -100,6 +100,8 @@ public class LobbyPanel extends MenuPanel {
     chatMessagePanel =
         new ChatMessagePanel(lobbyModel.getChat(), ChatSoundProfile.LOBBY, new ClipPlayer());
     Optional.ofNullable(loginResult.getLoginMessage())
+        // the server sends its line breaks escaped
+        .map(message -> message.replace("\\n", "\n"))
         .ifPresent(chatMessagePanel::addServerMessage);
 
     final ChatPlayerPanel chatPlayers = new ChatPlayerPanel(lobbyModel.getChat());
