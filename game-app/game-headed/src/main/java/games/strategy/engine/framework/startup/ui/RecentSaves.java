@@ -55,7 +55,7 @@ public class RecentSaves {
     EMAIL
   }
 
-  public record Content(String gameName, int round, WayToPlay wayToPlay) {}
+  public record Content(String gameName, String mapName, int round, WayToPlay wayToPlay) {}
 
   public record SaveFile(Path path, long lastModified, boolean isAutoSave) {}
 
@@ -113,7 +113,11 @@ public class RecentSaves {
     try {
       final GameData data = GameDataManager.loadGameOrThrow(file);
       return Optional.of(
-          new Content(data.getGameName(), data.getSequence().getRound(), getWayToPlay(data)));
+          new Content(
+              data.getGameName(),
+              data.getMapName(),
+              data.getSequence().getRound(),
+              getWayToPlay(data)));
     } catch (final Exception e) {
       log.info("Not offering a saved game that can't be loaded: {}", file, e);
       return Optional.empty();

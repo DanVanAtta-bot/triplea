@@ -27,7 +27,7 @@ import org.triplea.java.ThreadRunner;
  * has no preview image.
  */
 @Slf4j
-final class MapThumbnail {
+public final class MapThumbnail {
   /**
    * Shown until the image is read again, because an update can change it. Keyed by height and map
    * or game.
@@ -103,7 +103,8 @@ final class MapThumbnail {
     label.setVisible(icon.isPresent());
   }
 
-  private static Optional<BufferedImage> readImage(final Path file) {
+  /** Empty if the file is no image that can be read. Not for the EDT. */
+  public static Optional<BufferedImage> readImage(final Path file) {
     try {
       // null when no ImageIO reader understands the file
       return Optional.ofNullable(ImageIO.read(file.toFile()));

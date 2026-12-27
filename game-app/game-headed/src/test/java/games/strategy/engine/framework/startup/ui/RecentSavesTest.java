@@ -70,7 +70,7 @@ final class RecentSavesTest extends AbstractClientSettingTestCase {
     try {
       return Optional.of(Files.readString(file))
           .filter(name -> !name.isEmpty())
-          .map(name -> new Content(name, 1, WayToPlay.LOCAL));
+          .map(name -> new Content(name, name, 1, WayToPlay.LOCAL));
     } catch (final IOException e) {
       throw new IllegalStateException(e);
     }
