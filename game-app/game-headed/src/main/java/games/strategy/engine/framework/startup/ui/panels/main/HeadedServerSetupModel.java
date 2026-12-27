@@ -23,6 +23,7 @@ import games.strategy.engine.framework.startup.ui.panels.main.game.selector.Game
 import games.strategy.engine.framework.startup.ui.posted.game.pbem.PbemSetupPanel;
 import games.strategy.engine.framework.startup.ui.posted.game.pbf.PbfSetupPanel;
 import games.strategy.engine.framework.ui.MainFrame;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.engine.lobby.client.login.LobbyLogin;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
@@ -41,7 +42,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.triplea.game.client.HeadedGameRunner;
 import org.triplea.java.ThreadRunner;
 import org.triplea.java.concurrency.AsyncRunner;
-import org.triplea.swing.SwingComponents;
 
 /** This class provides a way to switch between different ISetupPanel displays. */
 @RequiredArgsConstructor
@@ -277,7 +277,6 @@ public class HeadedServerSetupModel {
       return;
     }
     new LobbyLogin(
-            ui,
             (form, onLeave) -> showTool(Tool.LOGIN, form, onLeave),
             loginResult -> {
               lobby = newLobby(loginResult);
@@ -293,7 +292,7 @@ public class HeadedServerSetupModel {
         new LobbyModel(
             loginResult,
             error ->
-                SwingComponents.showError(
+                Messages.showError(
                     null, I18n.text("setup.HeadedServerSetupModel.lobbyError"), error)),
         this::hostLobbyGame,
         this::joinLobbyGame,

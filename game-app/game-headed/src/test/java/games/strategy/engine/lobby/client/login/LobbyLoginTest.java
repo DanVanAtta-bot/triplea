@@ -38,7 +38,6 @@ final class LobbyLoginTest extends AbstractClientSettingTestCase {
     ClientSetting.loginAnonymously.setValue(true);
     final LobbyLogin lobbyLogin =
         new LobbyLogin(
-            null,
             (form, leave) -> {
               shownForm.set(form);
               onLeave.set(leave);

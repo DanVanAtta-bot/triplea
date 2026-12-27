@@ -5,13 +5,13 @@ import feign.FeignException;
 import feign.RetryableException;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.ui.FormPanel;
+import games.strategy.engine.framework.ui.Messages;
 import games.strategy.triplea.settings.ClientSetting;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
-import javax.swing.JFrame;
 import javax.swing.SwingWorker;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,17 +19,15 @@ import org.triplea.domain.data.ApiKey;
 import org.triplea.domain.data.UserName;
 import org.triplea.http.client.forgot.password.ForgotPasswordClient;
 import org.triplea.http.client.forgot.password.ForgotPasswordRequest;
+import org.triplea.http.client.lobby.HttpLobbyClient;
 import org.triplea.http.client.lobby.login.CreateAccountResponse;
 import org.triplea.http.client.lobby.login.LobbyLoginClient;
 import org.triplea.http.client.lobby.login.LobbyLoginResponse;
-import org.triplea.swing.DialogBuilder;
 
 /** Leads the player through the forms to log in to the lobby, or to create an account. */
 @Slf4j
 @AllArgsConstructor(access = lombok.AccessLevel.PACKAGE, onConstructor_ = @VisibleForTesting)
 public class LobbyLogin {
-  private final JFrame parentWindow;
-
   /** Shows a form; the action is to be run once another screen takes its place. */
   private final BiConsumer<FormPanel, Runnable> screen;
 
@@ -41,12 +39,10 @@ public class LobbyLogin {
   @Nullable private FormPanel currentForm;
 
   public LobbyLogin(
-      final JFrame parentWindow,
       final BiConsumer<FormPanel, Runnable> screen,
       final Consumer<LoginResult> onLogin,
       final Runnable onCancel) {
     this(
-        parentWindow,
         screen,
         onLogin,
         onCancel,
@@ -154,7 +150,7 @@ public class LobbyLogin {
     }.execute();
   }
 
-  private static String describe(final Throwable problem) {
+  static String describe(final Throwable problem) {
     // The lobby answers a banned user this way; a wrong password arrives as a fail reason.
     if (problem instanceof FeignException.Unauthorized) {
       log.info("Lobby refused the login", problem);
@@ -188,40 +184,49 @@ public class LobbyLogin {
             .build();
     if (loginResult.isPasswordChangeRequired()) {
       changePassword(loginResult);
+    } else {
+      onLogin.accept(loginResult);
     }
-    onLogin.accept(loginResult);
   }
 
   private void changePassword(final LoginResult loginResult) {
-    try {
-      final boolean passwordChanged =
-          ChangePasswordPanel.doPasswordChange(
-              parentWindow,
-              loginResult.getApiKey(),
-              ChangePasswordPanel.AllowCancelMode.DO_NOT_SHOW_CANCEL_BUTTON);
-      if (passwordChanged) {
-        DialogBuilder.builder()
-            .parent(parentWindow)
-            .title(I18n.text("common.success"))
-            .infoMessage(I18n.text("lobby.LobbyLogin.passwordUpdated"))
-            .showDialog();
-      } else {
-        notifyTempPasswordInvalid(null);
-      }
-    } catch (final FeignException e) {
-      notifyTempPasswordInvalid(e);
-    }
-  }
-
-  private void notifyTempPasswordInvalid(@Nullable final Exception exception) {
-    DialogBuilder.builder()
-        .parent(parentWindow)
-        .title(I18n.text("lobby.LobbyLogin.passwordNotUpdated"))
-        .errorMessage(
-            I18n.text("lobby.LobbyLogin.temporaryPasswordExpired")
-                + (exception == null
-                    ? ""
-                    : "\n" + I18n.text("lobby.LobbyLogin.errorDetail", exception.getMessage())))
-        .showDialog();
+    final ChangePasswordPanel passwordForm =
+        new ChangePasswordPanel(
+            form -> {
+              final String password = form.getPassword();
+              request(
+                  form,
+                  I18n.text("lobby.LobbyLogin.connectingToLobby"),
+                  () -> {
+                    new HttpLobbyClient(
+                            ClientSetting.lobbyUri.getValueOrThrow(), loginResult.getApiKey())
+                        .getUserAccountClient()
+                        .changePassword(password);
+                    return password;
+                  },
+                  changed -> {
+                    form.rememberPassword();
+                    currentForm = null;
+                    onLogin.accept(loginResult);
+                    Messages.showInfo(
+                        null,
+                        I18n.text("common.success"),
+                        I18n.text("lobby.LobbyLogin.passwordUpdated"));
+                  });
+            },
+            () -> onLogin.accept(loginResult));
+    currentForm = passwordForm;
+    screen.accept(
+        passwordForm,
+        () -> {
+          // still set unless the password was changed
+          if (currentForm == passwordForm) {
+            currentForm = null;
+            Messages.showWarning(
+                null,
+                I18n.text("lobby.LobbyLogin.passwordNotUpdated"),
+                I18n.text("lobby.LobbyLogin.temporaryPasswordExpired"));
+          }
+        });
   }
 }

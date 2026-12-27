@@ -28,7 +28,7 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`org.triplea.lobby.common`** — `LobbyGameUpdateListener` interface (notifies of game additions/removals via WebSocket)
 - **`games.strategy.engine.data.properties`** — Swing editors for game properties: `PropertyEditorFactory` (one editor per core property type), `PropertiesUi` (panel of labelled editors)
 - **`games.strategy.engine.chat`** — Chat Swing UI: `ChatPanel`, `ChatMessagePanel`, `ChatPlayerPanel`, `PlayerChatRenderer`
-- **`games.strategy.engine.framework.ui`** — `MainFrame` — main game frame and window management; `GameChooser`, `GameNotesView`; `background/` wait dialogs and `BackgroundTaskRunner` for long operations off the EDT
+- **`games.strategy.engine.framework.ui`** — `MainFrame` — main game frame and window management; `Messages` tells or asks the player something at the top of the main window (`MessageArea`), and in a dialog only during a game or for another window: use it instead of `JOptionPane` in the launch screens; `GameChooser`, `GameNotesView`; `background/` wait screens and `BackgroundTaskRunner` for long operations off the EDT
 - **`games.strategy.engine.framework.lookandfeel`** — `LookAndFeel`, `LookAndFeelSwingFrameListener` — UI theme management
 - **`games.strategy.engine.framework.startup.launcher`** — `LocalLauncher` (single-computer game launch)
 - **`games.strategy.engine.framework.startup.ui`** — Game setup panels (local, server, client, meta-setup, player selector)
@@ -40,9 +40,9 @@ macOS-specific: opening a file or a `triplea://` URI is translated to the corres
 - **`games.strategy.engine.auto.update`** — Startup update checks, orchestrated by `UpdateChecks`: engine version (`EngineVersionCheck`, also run by "Check for Updates" on the start screen), tutorial map presence (`TutorialMapCheck`), outdated downloaded maps (`UpdatedMapsCheck`). With `ClientSetting.useInstall4jUpdater` on, an installed copy updates itself: `EngineUpdater` runs the application 'Updater' in `build.install4j`. Otherwise players get the download page
 - **`games.strategy.engine.framework`** — `HistorySynchronizer` (keeps a history-browsable `GameData` copy for the history panel)
 - **`games.strategy.engine.framework.map.download`** — `DownloadMapsWindow` (tabs for available/installed/out-of-date maps) with its model, table and progress panel; `MapDownloadController` — controls tutorial map download prompting (checks preference + user map folder). The download engine (`DownloadCoordinator`, `DownloadFile`) is in game-core
-- **`games.strategy.engine.lobby.client.login`** — Login flow (7 files, see [Login & Registration](#login--registration-lobbyclientlogin-7-files))
+- **`games.strategy.engine.lobby.client.login`** — Login flow (8 files, see [Login & Registration](#login--registration-lobbyclientlogin-8-files))
 - **`games.strategy.engine.lobby.client.ui`** — Lobby UI: `LobbyPanel`, `LobbyGamePanel`, `LobbyGameTableModel`
-- **`games.strategy.engine.lobby.client.ui.action`** — Player context-menu actions: `ShowPlayersAction`, moderator actions (`BanPlayerModeratorAction`, `DisconnectPlayerModeratorAction`, `MutePlayerAction`), `ActionConfirmation`/`ActionDuration`/`ActionDurationDialog` helpers
+- **`games.strategy.engine.lobby.client.ui.action`** — Player context-menu actions: `ShowPlayersAction`, moderator actions (`BanPlayerModeratorAction`, `DisconnectPlayerModeratorAction`, `MutePlayerAction`), `ActionDuration`/`ActionDurationDialog` helpers
 - **`games.strategy.engine.lobby.client.ui.action.player.info`** — Player information popup with tabs: `PlayerAliasesTab`, `PlayerBansTab`, `PlayerGamesTab`, `PlayerInfoSummaryTextArea`
 - **`games.strategy.engine.lobby.moderator.toolbox`** — Moderator administration tools (see [Moderator Toolbox](#moderator-toolbox-lobbymoderatortoolbox-21-files))
 - **`games.strategy.engine.posted.game`** — PBEM/PBF turn-posting panels: `AbstractForumPosterPanel` (extends `ActionPanel`), `EndTurnPanel`, `MoveForumPosterPanel`, `ForumPosterComponent`
@@ -267,14 +267,15 @@ The AI debug menu's `AiPlayerDebugAction` interface and `AiPlayerDebugOption` st
 
 The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 
-### Login & Registration (`lobby/client/login/`, 7 files)
+### Login & Registration (`lobby/client/login/`, 8 files)
 
-- **`LobbyLogin`** — Leads through the login flow (login, account creation, password recovery, forced password change); all but the last are `FormPanel` pages in the main window
+- **`LobbyLogin`** — Leads through the login flow (login, account creation, password recovery, forced password change); all are `FormPanel` pages in the main window
 - **`LoginPanel`** — Login form with username/password fields, "Login Without An Account" (anonymous) checkbox, "Remember Password" option
 - **`CreateAccountPanel`** — New account registration (username, email, password with confirmation)
 - **`ForgotPasswordPanel`** — Password recovery (username + email)
-- **`ChangePasswordPanel`** — Forced password change after login with a temporary password
-- **`ChangeEmailPanel`** — Email update dialog
+- **`ChangePasswordPanel`** — Page to change the password, also right after login with a temporary one
+- **`ChangeEmailPanel`** — Page to change the email address
+- **`AccountForms`** — Shows these two pages in the lobby and sends the changes
 - **`LoginResult`** — Login response data: apiKey, username, anonymousLogin flag, moderator flag, passwordChangeRequired flag, optional loginMessage
 
 ### Game Browser (`lobby/client/ui/`, 3 files)
@@ -286,9 +287,9 @@ The lobby system (~24 files across `games.strategy.engine.lobby`) provides:
 ### Player Actions (`lobby/client/ui/action/`, 7 files + `player/info/`, 6 files)
 
 Right-click actions on players in the lobby chat panel:
-- **All users**: "Show Player Info" (`ShowPlayerInformationAction` — tabbed popup with aliases, bans, games history, summary)
+- **All users**: "Show Player Info" (`ShowPlayerInformationAction` — tabs with aliases, bans, games history, summary)
 - **Moderators only**: "Mute Player" (`MutePlayerAction`), "Disconnect Player" (`DisconnectPlayerModeratorAction`), "Ban Player" (`BanPlayerModeratorAction`)
-- **Helper classes**: `ActionConfirmation`, `ActionDuration`, `ActionDurationDialog`, `ShowPlayersAction`
+- **Helper classes**: `ActionDuration`, `ActionDurationDialog`, `ShowPlayersAction`
 
 ### Moderator Toolbox (`lobby/moderator/toolbox/`, 21 files)
 

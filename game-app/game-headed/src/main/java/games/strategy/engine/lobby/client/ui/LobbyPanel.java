@@ -7,8 +7,11 @@ import games.strategy.engine.framework.GameRunner;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.mc.ClientModel.ClientProps;
 import games.strategy.engine.framework.startup.mc.ServerConnectionProps;
+import games.strategy.engine.framework.startup.ui.FormPanel;
 import games.strategy.engine.framework.startup.ui.MenuPanel;
 import games.strategy.engine.framework.startup.ui.ServerOptions;
+import games.strategy.engine.framework.ui.Messages;
+import games.strategy.engine.lobby.client.login.AccountForms;
 import games.strategy.triplea.settings.ClientSetting;
 import games.strategy.triplea.ui.menubar.LobbyMenu;
 import java.awt.BorderLayout;
@@ -22,7 +25,6 @@ import javax.swing.JSplitPane;
 import javax.swing.SwingUtilities;
 import org.triplea.http.client.web.socket.WebSocket;
 import org.triplea.sound.ClipPlayer;
-import org.triplea.swing.DialogBuilder;
 
 /**
  * The lobby, beside the main menu. The player stays in the lobby while other screens are shown,
@@ -59,7 +61,14 @@ public class LobbyPanel extends MenuPanel {
     final var loginResult = lobbyModel.getLoginResult();
     final var connection = lobbyModel.getConnection();
 
-    add(new LobbyMenu(parent, loginResult, connection, this::leave), BorderLayout.NORTH);
+    add(
+        new LobbyMenu(
+            parent,
+            loginResult,
+            connection,
+            new AccountForms(connection, this::showForm, this::closeForm),
+            this::leave),
+        BorderLayout.NORTH);
     connection.addConnectionClosedListener(() -> SwingUtilities.invokeLater(this::leave));
     final var gameListingModel = lobbyModel.getGameListingModel();
     reconnectOverlay = new ReconnectOverlay(parent, this::leave);
@@ -81,12 +90,11 @@ public class LobbyPanel extends MenuPanel {
             SwingUtilities.invokeLater(
                 () -> {
                   reconnectOverlay.dismiss();
-                  DialogBuilder.builder()
-                      .parent(parent)
-                      .title(I18n.text("lobby.LobbyPanel.connectionClosed.title"))
-                      .errorMessage(I18n.text("lobby.LobbyPanel.connectionClosed", reason))
-                      .showDialog();
                   leave();
+                  Messages.showError(
+                      null,
+                      I18n.text("lobby.LobbyPanel.connectionClosed.title"),
+                      I18n.text("lobby.LobbyPanel.connectionClosed", reason));
                 }));
 
     chatMessagePanel =
@@ -134,7 +142,7 @@ public class LobbyPanel extends MenuPanel {
             GameRunner.PORT,
             true,
             options -> {
-              showContent(mainSplit);
+              closeForm();
               hostGame.accept(
                   ServerConnectionProps.builder()
                       .name(options.getPlayerName())
@@ -144,9 +152,17 @@ public class LobbyPanel extends MenuPanel {
                       .comments(options.getComments())
                       .build());
             },
-            () -> showContent(mainSplit));
+            this::closeForm);
+    showForm(form);
+  }
+
+  private void showForm(final FormPanel form) {
     form.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
     showContent(form);
+  }
+
+  private void closeForm() {
+    showContent(mainSplit);
   }
 
   private void showContent(final JComponent content) {

@@ -1,8 +1,7 @@
 package games.strategy.triplea.ui.menubar;
 
 import games.strategy.engine.framework.I18n;
-import games.strategy.engine.lobby.client.login.ChangeEmailPanel;
-import games.strategy.engine.lobby.client.login.ChangePasswordPanel;
+import games.strategy.engine.lobby.client.login.AccountForms;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.moderator.toolbox.ToolBoxWindow;
 import games.strategy.triplea.UrlConstants;
@@ -11,6 +10,7 @@ import games.strategy.triplea.settings.ClientSetting;
 import javax.swing.Box;
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
+import org.triplea.awt.OpenFileUtility;
 import org.triplea.domain.data.SystemIdLoader;
 import org.triplea.http.client.ClientIdentifiers;
 import org.triplea.http.client.maps.admin.MapTagAdminClient;
@@ -20,7 +20,6 @@ import org.triplea.sound.SoundOptions;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.JMenuBuilder;
 import org.triplea.swing.JMenuItemCheckBoxBuilder;
-import org.triplea.swing.SwingComponents;
 import org.triplea.swing.key.binding.KeyCode;
 
 /** The lobby client menu bar. */
@@ -31,22 +30,17 @@ public final class LobbyMenu extends JMenuBar {
       final JFrame frame,
       final LoginResult loginResult,
       final PlayerToLobbyConnection playerToLobbyConnection,
+      final AccountForms accountForms,
       final Runnable leaveLobby) {
     if (!loginResult.isAnonymousLogin()) {
       add(
           new JMenuBuilder(I18n.text("game.LobbyMenu.account"), KeyCode.A)
               .addMenuItem(
-                  I18n.text("game.LobbyMenu.updateEmail"),
-                  KeyCode.E,
-                  () -> ChangeEmailPanel.promptUserForNewEmail(frame, playerToLobbyConnection))
+                  I18n.text("game.LobbyMenu.updateEmail"), KeyCode.E, accountForms::changeEmail)
               .addMenuItem(
                   I18n.text("game.LobbyMenu.updatePassword"),
                   KeyCode.P,
-                  () ->
-                      ChangePasswordPanel.doPasswordChange(
-                          frame,
-                          playerToLobbyConnection,
-                          ChangePasswordPanel.AllowCancelMode.SHOW_CANCEL_BUTTON))
+                  accountForms::changePassword)
               .build());
     }
 
@@ -88,17 +82,15 @@ public final class LobbyMenu extends JMenuBar {
             .addMenuItem(
                 I18n.text("game.LobbyMenu.userGuide"),
                 KeyCode.U,
-                () -> SwingComponents.newOpenUrlConfirmationDialog(frame, UrlConstants.USER_GUIDE))
+                () -> OpenFileUtility.openUrl(frame, UrlConstants.USER_GUIDE))
             .addMenuItem(
                 I18n.text("game.LobbyMenu.viewForums"),
                 KeyCode.F,
-                () ->
-                    SwingComponents.newOpenUrlConfirmationDialog(frame, UrlConstants.TRIPLEA_FORUM))
+                () -> OpenFileUtility.openUrl(frame, UrlConstants.TRIPLEA_FORUM))
             .addMenuItem(
                 I18n.text("game.LobbyMenu.sendBugReport"),
                 KeyCode.B,
-                () ->
-                    SwingComponents.newOpenUrlConfirmationDialog(frame, UrlConstants.GITHUB_ISSUES))
+                () -> OpenFileUtility.openUrl(frame, UrlConstants.GITHUB_ISSUES))
             .build());
 
     add(Box.createHorizontalGlue());
