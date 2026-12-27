@@ -5,7 +5,6 @@ import games.strategy.engine.framework.startup.launcher.ILauncher;
 import games.strategy.engine.framework.startup.mc.ClientModel;
 import games.strategy.engine.framework.startup.mc.IRemoteModelListener;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -126,16 +125,13 @@ public class ClientSetupPanel extends SetupPanel {
     allianceConstraints.insets = lastSpacing;
     if (!anyPlayerAllowedToBeDisabled) {
       final JLabel enableLabel = new JLabel(I18n.text("startup.SetupPanel.enable.Lbl"));
-      enableLabel.setForeground(Color.black);
       layout.setConstraints(enableLabel, enabledPlayerConstraints);
       players.add(enableLabel);
     }
     final JLabel nameLabel = new JLabel(I18n.text("common.name"));
-    nameLabel.setForeground(Color.black);
     layout.setConstraints(nameLabel, nameConstraints);
     players.add(nameLabel);
     final JLabel playerLabel = new JLabel(I18n.text("startup.SetupPanel.player.Lbl"));
-    playerLabel.setForeground(Color.black);
     layout.setConstraints(playerLabel, playerConstraints);
     players.add(playerLabel);
     final JLabel playedByLabel = new JLabel("                    ");
