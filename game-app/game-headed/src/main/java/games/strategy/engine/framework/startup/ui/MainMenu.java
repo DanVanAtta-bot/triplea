@@ -23,12 +23,10 @@ import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
-import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import org.triplea.swing.JButtonBuilder;
 import org.triplea.swing.jpanel.GridBagConstraintsAnchor;
@@ -47,6 +45,7 @@ public class MainMenu extends JPanel {
   private static final int SECONDARY_FONT_INCREASE = 4;
 
   private final HeadedServerSetupModel model;
+  private final JButton logo;
   private final JButton currentGame;
   private final JButton online;
   private final JButton local;
@@ -130,11 +129,7 @@ public class MainMenu extends JPanel {
         BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(0, 0, 0, 1, UIManager.getColor("Separator.foreground")),
             BorderFactory.createEmptyBorder(12, 12, 12, 12)));
-    final JLabel logo =
-        new JLabel(
-            new ImageIcon(EngineImageLoader.loadImage("launch_screens", "triplea-logo.png")));
-    logo.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.INDENT, 8, 0));
-    logo.setHorizontalAlignment(SwingConstants.LEADING);
+    logo = newLogo();
     add(logo, BorderLayout.NORTH);
     // low windows can't hold all entries
     final JScrollPane entries =
@@ -148,6 +143,26 @@ public class MainMenu extends JPanel {
     entries.setBorder(null);
     entries.getVerticalScrollBar().setUnitIncrement(16);
     add(entries, BorderLayout.CENTER);
+  }
+
+  /** Leads to the welcome screen. */
+  private JButton newLogo() {
+    final ImageIcon image =
+        new ImageIcon(EngineImageLoader.loadImage("launch_screens", "triplea-logo.png"));
+    final JButton button = new JButton(image);
+    // not greyed out like the ways to play
+    button.setDisabledIcon(image);
+    LaunchScreenStyle.styleAsMenuItem(button, 0);
+    final String name = I18n.text("startup.SetupPanelModel.btn.Welcome.Tltp");
+    button.setToolTipText(name);
+    button.getAccessibleContext().setAccessibleName(name);
+    button.addActionListener(
+        e -> {
+          if (!(model.getPanel() instanceof MetaSetupPanel)) {
+            model.showSelectType();
+          }
+        });
+    return button;
   }
 
   private static JButton newWayToPlay(
@@ -200,8 +215,8 @@ public class MainMenu extends JPanel {
   public void showCurrent(final SetupPanel screen) {
     currentGame.setSelected(screen.getChatModel() != null);
     currentGame.setVisible(model.hasNetworkGame());
-    // another game would end the one that others may have joined
-    List.of(local, forum, email, host, connect)
+    // another game would end the one that others may have joined; the logo leads to saved games
+    List.of(logo, local, forum, email, host, connect)
         .forEach(button -> button.setEnabled(!model.isInNetworkGame()));
     online.setSelected(screen instanceof LobbyPanel || isShowing(screen, Tool.LOGIN));
     local.setSelected(screen instanceof LocalSetupPanel);
