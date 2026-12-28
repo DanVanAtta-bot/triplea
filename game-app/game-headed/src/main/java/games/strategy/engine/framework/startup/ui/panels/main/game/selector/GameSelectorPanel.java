@@ -4,7 +4,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.I18n;
-import games.strategy.engine.framework.map.download.DownloadMapsWindow;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.network.ui.ChangeGameOptionsClientAction;
 import games.strategy.engine.framework.network.ui.ChangeGameToSaveGameClientAction;
@@ -68,7 +67,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
   private final JLabel roundText = new JLabel();
   private final MapThumbnail mapThumbnail;
 
-  /** Thumbnail and title: a mouse shortcut for Select Game, so it takes no keyboard focus. */
+  /** Thumbnail and title: a mouse shortcut for Select Scenario, so it takes no keyboard focus. */
   private final JPanel changeGameTarget = new JPanel(new BorderLayout());
 
   private boolean changeGameTargetEnabled;
@@ -103,15 +102,8 @@ public final class GameSelectorPanel extends JPanel implements Observer {
     this.gamePropertiesCache = gamePropertiesCache;
     gameOptionsPanel = new GameOptionsPanel(model);
 
-    final JButton downloadMapButton =
-        new JButtonBuilder()
-            .title(I18n.text("startup.SetupPanelModel.btn.DownloadMaps.Lbl"))
-            .toolTip(I18n.text("setup.GameSelectorPanel.downloadMaps.Tltp"))
-            .actionListener(DownloadMapsWindow::showDownloadMapsWindow)
-            .build();
     toolbar.add(loadNewGame);
     toolbar.add(loadSavedGame);
-    toolbar.add(downloadMapButton);
     toolbar.add(hostBotGameOptions);
     toolbar.setBorder(SectionHeader.ruleBelow());
 
@@ -258,9 +250,7 @@ public final class GameSelectorPanel extends JPanel implements Observer {
 
           final boolean canChangeHostBotGameData = canChangeHostBotGameData();
           final boolean canChangeGame = canSelectLocalGameData() || canChangeHostBotGameData;
-          // network clients can't change the game, but may need to download its map
-          loadNewGame.setVisible(canChangeGame);
-          loadSavedGame.setVisible(canChangeGame);
+          toolbar.setVisible(canChangeGame);
           hostBotGameOptions.setVisible(canChangeHostBotGameData);
           setChangeGameTargetEnabled(canChangeGame);
         });

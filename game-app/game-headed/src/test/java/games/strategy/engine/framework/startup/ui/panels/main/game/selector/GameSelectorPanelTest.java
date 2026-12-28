@@ -26,19 +26,18 @@ class GameSelectorPanelTest extends AbstractClientSettingTestCase {
   @TempDir private Path folder;
   private final GameSelectorModel model = new GameSelectorModel();
 
-  /** Without the host's map the launch fails, so a player who joined must be able to get it. */
   @Test
-  void playerWhoJoinedAHostCanOnlyDownloadMaps() throws Exception {
+  void playerWhoJoinedAHostCannotChangeTheGame() throws Exception {
     model.setCanSelect(false);
 
-    assertThat(shownButtons()).containsExactly("Download Maps");
+    assertThat(shownButtons()).isEmpty();
   }
 
   @Test
-  void playerWhoPicksTheGameCanAlsoSelectOne() throws Exception {
+  void playerWhoPicksTheGameCanSelectAScenarioOrSavedGame() throws Exception {
     model.setCanSelect(true);
 
-    assertThat(shownButtons()).containsExactly("Select Game", "Saved Game", "Download Maps");
+    assertThat(shownButtons()).containsExactly("Select Scenario", "Open Saved Game");
   }
 
   @Test
