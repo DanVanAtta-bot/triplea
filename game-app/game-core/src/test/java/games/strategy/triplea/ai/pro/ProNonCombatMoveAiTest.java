@@ -63,6 +63,7 @@ class ProNonCombatMoveAiTest {
   private final Territory loneShipZone = territory("8 Sea Zone", gameData);
   private final Territory unitedKingdom = territory("United Kingdom", gameData);
   private ProAi ai;
+  private int endCheckBudget = 0;
 
   @BeforeEach
   void clearTheBoard() {
@@ -89,7 +90,8 @@ class ProNonCombatMoveAiTest {
     gameData.getSequence().setRoundAndStep(1, "Non Combat Move", player);
     ai.prepareData(gameData);
     ai.getProData().initializeSimulation(ai, gameData, player);
-    new ProNonCombatMoveAi(ai).doNonCombatMove(plannedFactoryMoves, Map.of(), moveDelegate);
+    new ProNonCombatMoveAi(ai, endCheckBudget)
+        .doNonCombatMove(plannedFactoryMoves, Map.of(), moveDelegate);
   }
 
   @Test
@@ -112,6 +114,25 @@ class ProNonCombatMoveAiTest {
   /// Eastern Europe.
   @Test
   void hardBetaKeepsUnitsInACapitalThatFallsToCombinedAttacks() {
+    final int garrison = setUpCapitalThatFallsToCombinedAttacks();
+
+    moveNonCombat(germans(gameData));
+
+    assertThat(findUnitsLeftInGermany()).hasSizeGreaterThan(garrison);
+  }
+
+  @Test
+  void theCheckOfTheTurnEndKeepsUnitsInACapitalThatFallsToCombinedAttacks() {
+    final int garrison = setUpCapitalThatFallsToCombinedAttacks();
+    endCheckBudget = ProNonCombatMoveAi.END_CHECK_BUDGET;
+
+    moveNonCombat(germans(gameData));
+
+    assertThat(findUnitsLeftInGermany()).hasSizeGreaterThan(garrison);
+  }
+
+  /** Returns how many units can't leave Germany. */
+  private int setUpCapitalThatFallsToCombinedAttacks() {
     final GamePlayer germans = germans(gameData);
     final Territory germany = territory("Germany", gameData);
     final Territory westernEurope = territory("Western Europe", gameData);
@@ -124,14 +145,16 @@ class ProNonCombatMoveAiTest {
     garrison.forEach(u -> u.setAlreadyMoved(BigDecimal.ONE));
     addTo(germany, garrison);
     addTo(germany, infantry(gameData).create(8, germans));
+    return garrison.size();
+  }
 
-    moveNonCombat(germans);
-
-    final List<Unit> left = germany.getMatches(Matches.unitIsNotInfrastructure());
+  private List<Unit> findUnitsLeftInGermany() {
+    final List<Unit> left =
+        territory("Germany", gameData).getMatches(Matches.unitIsNotInfrastructure());
     final ArgumentCaptor<MoveDescription> moves = ArgumentCaptor.forClass(MoveDescription.class);
     verify(moveDelegate, atLeast(0)).performMove(moves.capture());
     moves.getAllValues().forEach(move -> left.removeAll(move.getUnits()));
-    assertThat(left).hasSizeGreaterThan(garrison.size());
+    return left;
   }
 
   /// The Russian factory next to Eastern Europe draws all Germans east.

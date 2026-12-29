@@ -2,6 +2,7 @@ package games.strategy.triplea.ai.pro;
 
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,16 +28,31 @@ class ProEnemyReply {
     Attack estimate(Territory target, List<Unit> available, List<Unit> defenders);
   }
 
-  /**
-   * The total gain of the enemies, who move in the order of {@code reachInTurnOrder}. Each makes
-   * its best attack first, then the best one with the units it has left.
-   */
+  /** An attack and the territory it hits. */
+  record Hit(Territory target, Attack attack) {}
+
+  /** The total gain of the attacks that {@link #findHits} finds. */
   static double findGain(
       final List<Map<Territory, List<Unit>>> reachInTurnOrder,
       final Map<Territory, List<Unit>> defendersByTerritory,
       final AttackEstimate attackEstimate) {
-    final Map<Territory, List<Unit>> defenders = new HashMap<>(defendersByTerritory);
     double total = 0;
+    for (final Hit hit : findHits(reachInTurnOrder, defendersByTerritory, attackEstimate)) {
+      total += hit.attack().gain();
+    }
+    return total;
+  }
+
+  /**
+   * The attacks of the enemies, who move in the order of {@code reachInTurnOrder}. Each makes its
+   * best attack first, then the best one with the units it has left.
+   */
+  static List<Hit> findHits(
+      final List<Map<Territory, List<Unit>>> reachInTurnOrder,
+      final Map<Territory, List<Unit>> defendersByTerritory,
+      final AttackEstimate attackEstimate) {
+    final Map<Territory, List<Unit>> defenders = new HashMap<>(defendersByTerritory);
+    final List<Hit> hits = new ArrayList<>();
     for (final Map<Territory, List<Unit>> reach : reachInTurnOrder) {
       final Set<Unit> used = new HashSet<>();
       final Set<Territory> targets = new HashSet<>(reach.keySet());
@@ -55,7 +71,7 @@ class ProEnemyReply {
           break;
         }
         final Attack attack = attacks.remove(best);
-        total += attack.gain();
+        hits.add(new Hit(best, attack));
         targets.remove(best);
         used.addAll(attack.attackers());
         if (attack.captures()) {
@@ -68,7 +84,7 @@ class ProEnemyReply {
             .removeIf(t -> reach.get(t).stream().anyMatch(attack.attackers()::contains));
       }
     }
-    return total;
+    return hits;
   }
 
   private static Territory findBestTarget(final Map<Territory, Attack> attacks) {
