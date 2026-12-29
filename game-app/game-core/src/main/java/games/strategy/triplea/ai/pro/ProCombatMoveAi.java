@@ -14,7 +14,6 @@ import games.strategy.triplea.UnitUtils;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
 import games.strategy.triplea.ai.pro.data.ProMyMoveOptions;
 import games.strategy.triplea.ai.pro.data.ProOtherMoveOptions;
-import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
 import games.strategy.triplea.ai.pro.data.ProTerritoryManager;
 import games.strategy.triplea.ai.pro.data.ProTransport;
@@ -38,6 +37,7 @@ import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.battle.AirBattle;
 import games.strategy.triplea.delegate.battle.ScrambleLogic;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
@@ -66,10 +67,10 @@ public class ProCombatMoveAi {
   private static final double STRAFE_MARGIN = 2;
 
   /** Most rounds a strafe fights before retreating. */
-  private static final int STRAFE_MAX_ROUNDS = 2;
+  static final int STRAFE_MAX_ROUNDS = 2;
 
   /** Weight of the enemy's counter-attack TUV swing in a trade's value, as in the attack value. */
-  private static final double TRADE_COUNTER_WEIGHT = 2.0 / 3;
+  static final double TRADE_COUNTER_WEIGHT = 2.0 / 3;
 
   /**
    * Least gain, in TUV, that sends a spare plane to an attack. A gain is the difference of two
@@ -97,9 +98,18 @@ public class ProCombatMoveAi {
 
   private static final int MIN_BOMBING_SCORE = 4; // Avoid bombing low production factories with AA
 
+  /** Most plans the search scores in a turn. */
+  static final int PLAN_SEARCH_BUDGET = 400;
+
+  private static final Duration PLAN_SEARCH_TIME = Duration.ofSeconds(15);
+
+  /** Least gain, in TUV, of a change to the plan: above the sampling noise of most battles. */
+  private static final double MIN_PLAN_GAIN = 2;
+
   private final AbstractProAi ai;
   private final ProData proData;
   private final ProOddsCalculator calc;
+  private final int planSearchBudget;
   private GameData data;
   private GamePlayer player;
   private ProTerritoryManager territoryManager;
@@ -116,8 +126,14 @@ public class ProCombatMoveAi {
   private boolean planesMayFillHeldLandFirst;
 
   ProCombatMoveAi(final AbstractProAi ai) {
+    this(ai, 0);
+  }
+
+  /** Creates a planner that scores up to {@code planSearchBudget} changes to its plan. */
+  ProCombatMoveAi(final AbstractProAi ai, final int planSearchBudget) {
     this.ai = ai;
     this.proData = ai.getProData();
+    this.planSearchBudget = planSearchBudget;
     calc = ai.getCalc();
   }
 
@@ -200,12 +216,18 @@ public class ProCombatMoveAi {
     }
 
     // Fight some attacks I can't hold for a round or two, then retreat
-    final Map<String, Integer> strafeRetreats = proData.isBeta() ? planStrafes() : Map.of();
+    final Map<String, Integer> plannedStrafes = proData.isBeta() ? planStrafes() : Map.of();
+
+    // Change the plan as long as the turn as a whole gets better
+    beforeWorthCheck.addAll(removedBySelection);
+    final Map<String, Integer> strafeRetreats =
+        planSearchBudget > 0
+            ? searchForBetterPlan(attackOptions, beforeWorthCheck, plannedStrafes)
+            : plannedStrafes;
 
     // Determine if capital can be held if I still own it, or if I'm about to retake it
     if (proData.getMyCapital() != null && proData.getMyCapital().isOwnedBy(player)) {
-      removeAttacksUntilCapitalCanBeHeld(
-          attackOptions, proData.getPurchaseOptions().getLandOptions());
+      removeAttacksUntilCapitalCanBeHeld(attackOptions);
       if (proData.isBeta()) {
         attackOptions.stream()
             .filter(attack -> !strafeRetreats.containsKey(attack.getTerritory().getName()))
@@ -2832,6 +2854,189 @@ public class ProCombatMoveAi {
     return strafes;
   }
 
+  /**
+   * Changes the planned land attacks for as long as {@link ProPlanScorer} finds the whole turn
+   * better. Landings, sea battles and raids stay as planned.
+   *
+   * @param candidates the territories that may be attacked besides those in {@code attackOptions}
+   * @return the rounds to fight before retreating, by territory name
+   */
+  private Map<String, Integer> searchForBetterPlan(
+      final List<ProTerritory> attackOptions,
+      final List<ProTerritory> candidates,
+      final Map<String, Integer> strafes) {
+    final Map<Territory, ProTerritory> attackMap =
+        territoryManager.getAttackOptions().getTerritoryMap();
+    final ProCombatPlan start = findLandPlan(attackMap.values(), strafes);
+    final Set<Unit> usedElsewhere = findAttackingUnits(attackMap.values());
+    usedElsewhere.removeAll(start.findAttackers());
+    final ProCombatPlan.Options options = findSearchOptions(start, candidates, usedElsewhere);
+    final ProPlanScorer scorer =
+        new ProPlanScorer(
+            calc,
+            proData,
+            attackMap,
+            planeLandings,
+            start,
+            options,
+            usedElsewhere,
+            findCapitalPlacements());
+
+    final AtomicInteger scored = new AtomicInteger();
+    final long startTime = System.nanoTime();
+    final ProCombatPlan found =
+        ProPlanSearch.improve(
+            start,
+            MIN_PLAN_GAIN,
+            plan ->
+                plan.findChanges(options, proData.getUnitTerritoryMap(), scorer::chooseAttackers),
+            plan -> {
+              scored.incrementAndGet();
+              return scorer.score(plan);
+            },
+            () ->
+                scored.get() < planSearchBudget
+                    && System.nanoTime() - startTime < PLAN_SEARCH_TIME.toNanos());
+
+    // The search favors plans whose battles were simulated with lucky dice, so roll them again
+    proData.getBattleResults().clear();
+    final double startScore = scorer.score(start);
+    final double foundScore = scorer.score(found);
+    final boolean isBetter = foundScore > startScore;
+    ProLogger.info(
+        String.format(
+            "Plan search: %d plans in %d ms, score %.1f -> %.1f, %s",
+            scored.get(),
+            Duration.ofNanos(System.nanoTime() - startTime).toMillis(),
+            startScore,
+            foundScore,
+            found.equals(start) ? "no change" : isBetter ? "changed" : "change not confirmed"));
+    if (!isBetter) {
+      return strafes;
+    }
+    logChanges(start, found);
+    applyPlan(found, start, attackOptions);
+    return found.attacks().entrySet().stream()
+        .filter(entry -> entry.getValue().isStrafe())
+        .collect(
+            Collectors.toMap(
+                entry -> entry.getKey().getName(), entry -> entry.getValue().strafeRounds()));
+  }
+
+  private static void logChanges(final ProCombatPlan start, final ProCombatPlan found) {
+    final ProCombatPlan.Attack none = new ProCombatPlan.Attack(List.of(), 0);
+    final Set<Territory> targets = new LinkedHashSet<>(start.attacks().keySet());
+    targets.addAll(found.attacks().keySet());
+    for (final Territory t : targets) {
+      final ProCombatPlan.Attack before = start.attacks().getOrDefault(t, none);
+      final ProCombatPlan.Attack after = found.attacks().getOrDefault(t, none);
+      if (!before.equals(after)) {
+        ProLogger.debug(
+            String.format(
+                "Plan search changed %s: %s for %d rounds -> %s for %d rounds (0: to the end)",
+                t.getName(),
+                summarizeUnits(before.units()),
+                before.strafeRounds(),
+                summarizeUnits(after.units()),
+                after.strafeRounds()));
+      }
+    }
+  }
+
+  private static ProCombatPlan findLandPlan(
+      final Collection<ProTerritory> attacks, final Map<String, Integer> strafes) {
+    final Map<Territory, ProCombatPlan.Attack> landAttacks = new LinkedHashMap<>();
+    attacks.stream()
+        .filter(attack -> !attack.getTerritory().isWater())
+        // A strafe for an ally pays off on the ally's turn, which the score doesn't see
+        .filter(attack -> !attack.isStrafing() && !attack.getUnits().isEmpty())
+        .sorted(Comparator.comparing(attack -> attack.getTerritory().getName()))
+        .forEach(
+            attack ->
+                landAttacks.put(
+                    attack.getTerritory(),
+                    new ProCombatPlan.Attack(
+                        attack.getUnits(),
+                        strafes.getOrDefault(attack.getTerritory().getName(), 0))));
+    return new ProCombatPlan(landAttacks);
+  }
+
+  private ProCombatPlan.Options findSearchOptions(
+      final ProCombatPlan start,
+      final List<ProTerritory> candidates,
+      final Set<Unit> usedElsewhere) {
+    final Map<Territory, ProTerritory> attackMap =
+        territoryManager.getAttackOptions().getTerritoryMap();
+    final Set<Territory> searched = new LinkedHashSet<>(start.attacks().keySet());
+    candidates.stream()
+        .filter(attack -> !attack.getTerritory().isWater() && !attack.isStrafing())
+        .forEach(attack -> searched.add(attack.getTerritory()));
+    final Set<Territory> targets = new LinkedHashSet<>(searched);
+    targets.removeIf(t -> !attackMap.get(t).getAmphibAttackMap().isEmpty());
+    final Set<Territory> strafeTargets = new LinkedHashSet<>(targets);
+    strafeTargets.removeIf(
+        t ->
+            !attackMap.get(t).getBombardTerritoryMap().isEmpty()
+                || attackMap.get(t).getMaxEnemyDefenders(player).stream()
+                    .noneMatch(Matches.unitIsNotInfrastructure()));
+
+    final Set<Unit> fixed = new HashSet<>(usedElsewhere);
+    attackMap.values().forEach(t -> t.getAmphibAttackMap().values().forEach(fixed::addAll));
+    // Carriers, and transports with what they carry, would have to move along
+    final Predicate<Unit> isFree =
+        unit ->
+            !fixed.contains(unit)
+                && !Matches.unitIsSea().test(unit)
+                && !Matches.unitIsLandTransport().test(unit)
+                && !Matches.unitIsAirTransport().test(unit)
+                && !proData.getUnitTerritory(unit).isWater();
+    final Map<Unit, Set<Territory>> reach = new LinkedHashMap<>();
+    territoryManager.getAttackOptions().getUnitMoveMap().entrySet().stream()
+        .filter(entry -> isFree.test(entry.getKey()))
+        .sorted(
+            Comparator.comparingInt(
+                    (Map.Entry<Unit, Set<Territory>> entry) ->
+                        proData.getUnitValue(entry.getKey().getType()))
+                .thenComparing(entry -> entry.getKey().getId()))
+        .forEach(
+            entry -> {
+              final Unit unit = entry.getKey();
+              final Set<Territory> inReach = new LinkedHashSet<>(searched);
+              inReach.retainAll(entry.getValue());
+              if (Matches.unitIsAir().test(unit)) {
+                inReach.removeIf(
+                    t ->
+                        !attackMap.get(t).getUnits().contains(unit)
+                            && !canAirSafelyLandAfterAttack(unit, t));
+              }
+              if (!inReach.isEmpty()) {
+                reach.put(unit, inReach);
+              }
+            });
+    return new ProCombatPlan.Options(reach, targets, strafeTargets);
+  }
+
+  private void applyPlan(
+      final ProCombatPlan plan, final ProCombatPlan start, final List<ProTerritory> attackOptions) {
+    final Map<Territory, ProTerritory> attackMap =
+        territoryManager.getAttackOptions().getTerritoryMap();
+    for (final Territory dropped : start.attacks().keySet()) {
+      if (!plan.attacks().containsKey(dropped)) {
+        setAttackers(attackMap.get(dropped), List.of());
+        attackOptions.remove(attackMap.get(dropped));
+      }
+    }
+    plan.attacks()
+        .forEach(
+            (t, attack) -> {
+              final ProTerritory patd = attackMap.get(t);
+              setAttackers(patd, attack.units());
+              if (!attackOptions.contains(patd)) {
+                attackOptions.add(patd);
+              }
+            });
+  }
+
   /** The best number of rounds to fight before retreating, and its value. */
   private record Strafe(int rounds, double value) {
     boolean beats(final TradeTrial take) {
@@ -3872,9 +4077,21 @@ public class ProCombatMoveAi {
             .noneMatch(ProMatches.unitIsEnemyAndNotInfa(player));
   }
 
-  private void removeAttacksUntilCapitalCanBeHeld(
-      final List<ProTerritory> prioritizedTerritories,
-      final List<ProPurchaseOption> landPurchaseOptions) {
+  /**
+   * The most defenders that my capital can place this turn, none if its factory is mobile and may
+   * move elsewhere.
+   */
+  private List<Unit> findCapitalPlacements() {
+    final Territory capital = proData.getMyCapital();
+    return capital != null
+            && ProMatches.territoryHasNonMobileFactoryAndIsNotConqueredOwnedLand(player)
+                .test(capital)
+        ? ProPurchaseUtils.findMaxPurchaseDefenders(
+            proData, player, capital, proData.getPurchaseOptions().getLandOptions())
+        : List.of();
+  }
+
+  private void removeAttacksUntilCapitalCanBeHeld(final List<ProTerritory> prioritizedTerritories) {
 
     ProLogger.info("Check capital defenses after attack moves");
 
@@ -3882,15 +4099,7 @@ public class ProCombatMoveAi {
         territoryManager.getAttackOptions().getTerritoryMap();
 
     final Territory myCapital = proData.getMyCapital();
-
-    // Add max purchase defenders to capital for non-mobile factories (don't consider mobile
-    // factories since they may move elsewhere)
-    final List<Unit> placeUnits = new ArrayList<>();
-    if (ProMatches.territoryHasNonMobileFactoryAndIsNotConqueredOwnedLand(player).test(myCapital)) {
-      placeUnits.addAll(
-          ProPurchaseUtils.findMaxPurchaseDefenders(
-              proData, player, myCapital, landPurchaseOptions));
-    }
+    final List<Unit> placeUnits = findCapitalPlacements();
 
     // Remove attack until capital can be defended
     while (true) {

@@ -381,6 +381,31 @@ class ProCombatMoveAiTest {
     assertThat(ukraine.getMatches(Matches.unitIsOwnedBy(russians(ww2v3)))).isNotEmpty();
   }
 
+  @Test
+  void hardBetaAttacksWithThePlanSearchOn() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    System.setProperty("triplea.ai.planSearch", "true");
+    final ProAi ai;
+    try {
+      ai = new ProAi("Germans", "Hard Beta (AI)", true);
+    } finally {
+      System.clearProperty("triplea.ai.planSearch");
+    }
+    assertThat(ai.getProData().isPlanSearch()).isTrue();
+
+    moveInCombat(ai, ww2v3, germans(ww2v3), "germanCombatMove");
+
+    assertThat(ww2v3.getMap().getTerritories())
+        .anyMatch(
+            Matches.isTerritoryEnemy(germans(ww2v3))
+                .and(Matches.territoryHasUnitsOwnedBy(germans(ww2v3))));
+  }
+
+  @Test
+  void hardBetaDoesNotSearchByDefault() {
+    assertThat(new ProData(true).isPlanSearch()).isFalse();
+  }
+
   /// The Americans in Algeria retake France, so the land units sent there are lost. Berlin can do
   /// without the infantry, since the tanks can come home through the Balkans to hold it.
   @Test
