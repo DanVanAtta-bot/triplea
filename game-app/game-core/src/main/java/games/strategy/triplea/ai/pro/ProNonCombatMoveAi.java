@@ -11,7 +11,10 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.engine.data.UnitType;
+import games.strategy.engine.data.changefactory.ChangeFactory;
 import games.strategy.engine.data.util.BreadthFirstSearch;
+import games.strategy.engine.framework.GameDataManager;
+import games.strategy.engine.framework.GameDataUtils;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.Properties;
 import games.strategy.triplea.ai.pro.data.ProBattleResult;
@@ -46,6 +49,7 @@ import games.strategy.triplea.delegate.data.MoveValidationResult;
 import games.strategy.triplea.delegate.move.validation.MoveValidator;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.util.TuvUtils;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -60,6 +64,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -76,6 +81,11 @@ class ProNonCombatMoveAi {
   private static final double LAST_STAND_ENEMY_WIN_PERCENTAGE = 60;
   private static final int MAX_TRIP_TURNS = 4;
 
+  /** Most positions that the check of the turn end scores. */
+  static final int END_CHECK_BUDGET = 200;
+
+  private static final Duration END_CHECK_TIME = Duration.ofSeconds(10);
+
   private final ProOddsCalculator calc;
   private final ProData proData;
   private GameData data;
@@ -85,20 +95,38 @@ class ProNonCombatMoveAi {
   private Map<Territory, Double> coastValues = Map.of();
   private Map<Territory, List<Unit>> unitsToPlace = Map.of();
   private final ProCaptureChainUtils.Cache chains = new ProCaptureChainUtils.Cache();
+  private final int endCheckBudget;
 
   ProNonCombatMoveAi(final AbstractProAi ai) {
+    this(ai, 0);
+  }
+
+  /**
+   * Creates a planner that scores up to {@code endCheckBudget} positions to find a turn end that
+   * the enemies gain less from.
+   */
+  ProNonCombatMoveAi(final AbstractProAi ai, final int endCheckBudget) {
     calc = ai.getCalc();
     proData = ai.getProData();
+    this.endCheckBudget = endCheckBudget;
   }
 
   Map<Territory, ProTerritory> simulateNonCombatMove(final IMoveDelegate moveDel) {
-    return doNonCombatMove(null, null, moveDel);
+    return doNonCombatMove(null, null, moveDel, 0);
   }
 
   Map<Territory, ProTerritory> doNonCombatMove(
       final Map<Territory, ProTerritory> initialFactoryMoveMap,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       final IMoveDelegate moveDel) {
+    return doNonCombatMove(initialFactoryMoveMap, purchaseTerritories, moveDel, endCheckBudget);
+  }
+
+  private Map<Territory, ProTerritory> doNonCombatMove(
+      final Map<Territory, ProTerritory> initialFactoryMoveMap,
+      final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
+      final IMoveDelegate moveDel,
+      final int endCheckBudget) {
     ProLogger.info("Starting non-combat move phase");
     chains.clear();
 
@@ -110,6 +138,7 @@ class ProNonCombatMoveAi {
 
     // Find the max number of units that can move to each allied territory
     territoryManager.populateDefenseOptions(new ArrayList<>());
+    final Map<Unit, Set<Territory>> endOptions = endCheckBudget > 0 ? findEndOptions() : Map.of();
 
     // Note: On maps that have a single move phase, this function may be called with this true.
     boolean isCombatMove = GameStepPropertiesHelper.isCombatMove(data);
@@ -232,6 +261,10 @@ class ProNonCombatMoveAi {
       }
     }
 
+    if (endCheckBudget > 0) {
+      checkTurnEnd(moveMap, endOptions, endCheckBudget);
+    }
+
     // Calculate move routes and perform moves
     doMove(isCombatMove, moveMap, moveDel, data, player);
 
@@ -261,6 +294,244 @@ class ProNonCombatMoveAi {
         proData,
         ProMoveUtils.calculateAmphibRoutes(proData, player, moveMap, isCombatMove),
         moveDel);
+  }
+
+  /** Where each unit can end the turn; the planner drops a unit's options once it has a place. */
+  private Map<Unit, Set<Territory>> findEndOptions() {
+    final Map<Unit, Set<Territory>> options = new HashMap<>();
+    final ProMyMoveOptions defendOptions = territoryManager.getDefendOptions();
+    defendOptions.getUnitMoveMap().forEach((unit, ends) -> options.put(unit, Set.copyOf(ends)));
+    defendOptions
+        .getTransportMoveMap()
+        .forEach((unit, ends) -> options.put(unit, Set.copyOf(ends)));
+    return options;
+  }
+
+  /**
+   * Scores the planned end of the turn by what the enemies gain in reply, and moves units to where
+   * they gain less. Landings stay as planned.
+   */
+  private void checkTurnEnd(
+      final Map<Territory, ProTerritory> moveMap,
+      final Map<Unit, Set<Territory>> options,
+      final int budget) {
+    final long startTime = System.nanoTime();
+    final Set<Unit> landingUnits = new HashSet<>();
+    final Set<Unit> landingTransports = new HashSet<>();
+    for (final ProTerritory patd : moveMap.values()) {
+      landingTransports.addAll(patd.getAmphibAttackMap().keySet());
+      patd.getAmphibAttackMap().values().forEach(landingUnits::addAll);
+    }
+    final Map<Territory, Set<Unit>> staying = new HashMap<>();
+    final Map<Unit, Territory> planned = new HashMap<>();
+    for (final ProTerritory patd : moveMap.values()) {
+      final Territory t = patd.getTerritory();
+      final Set<Unit> stayingHere = staying.computeIfAbsent(t, key -> new HashSet<>());
+      stayingHere.addAll(patd.getCantMoveUnits());
+      for (final Unit unit : patd.getUnits()) {
+        if (landingTransports.contains(unit)) {
+          continue;
+        }
+        if (!landingUnits.contains(unit) && canChangeEnd(unit, patd, options)) {
+          planned.put(unit, t);
+        } else {
+          stayingHere.add(unit);
+        }
+      }
+      for (final Unit transport : patd.getAmphibAttackMap().keySet()) {
+        // shortcut: a transport without a planned zone is taken to unload where it is; the route
+        // calculation may pick another zone
+        final Territory zone =
+            patd.getTransportTerritoryMap()
+                .getOrDefault(transport, t.isWater() ? t : unitTerritoryMap.get(transport));
+        staying.computeIfAbsent(zone, key -> new HashSet<>()).add(transport);
+      }
+    }
+    // Units that the planner gave no place stay where they are
+    final ProMyMoveOptions defendOptions = territoryManager.getDefendOptions();
+    final Set<Unit> unplaced = new HashSet<>(defendOptions.getUnitMoveMap().keySet());
+    unplaced.addAll(defendOptions.getTransportMoveMap().keySet());
+    for (final Unit unit : unplaced) {
+      final ProTerritory patd = moveMap.get(unitTerritoryMap.get(unit));
+      if (patd != null && !planned.containsKey(unit) && canChangeEnd(unit, patd, options)) {
+        planned.put(unit, patd.getTerritory());
+      }
+    }
+    final Map<Territory, List<Unit>> fixed = new HashMap<>();
+    staying.forEach(
+        (t, units) ->
+            fixed.put(
+                t,
+                ProEndCheck.inOrder(
+                    t.isWater()
+                        ? CollectionUtils.getMatches(units, not(Matches.unitIsLand()))
+                        : units)));
+
+    final ProEndCheck.Board board =
+        new ProEndCheck.Board(
+            fixed,
+            options,
+            findEnemyReach(moveMap.keySet(), findEnds(staying, planned)),
+            t -> t.isWater() ? moveMap.get(t).getSeaValue() : moveMap.get(t).getValue(),
+            unit -> proData.getUnitValue(unit.getType()),
+            (zone, units) -> fitsOnCarriers(zone, units, moveMap.get(zone).getCantMoveUnits()));
+    final List<ProEnemyReply.AttackEstimate> attackEstimates =
+        ProEndCheck.estimateWith(calc, proData);
+    final ProEndCheck check = new ProEndCheck(board, attackEstimates);
+    final Map<Unit, Territory> found = check.improve(planned, budget, END_CHECK_TIME);
+    logReply("planned", check.findReply(planned));
+    final boolean isChanged = !found.equals(planned);
+    if (isChanged) {
+      logReply("changed", check.findReply(found));
+      // The search favors positions whose battles were simulated with lucky dice, so roll them
+      // again
+      proData.getBattleResults().clear();
+    }
+    final ProEndCheck recheck = isChanged ? new ProEndCheck(board, attackEstimates) : check;
+    final double plannedGain = recheck.findGain(planned);
+    final double foundGain = recheck.findGain(found);
+    final boolean isBetter = foundGain < plannedGain;
+    ProLogger.info(
+        String.format(
+            "End check: %d positions in %d ms, enemy gain %.1f -> %.1f, %s",
+            check.countScoredPositions(),
+            Duration.ofNanos(System.nanoTime() - startTime).toMillis(),
+            plannedGain,
+            foundGain,
+            !isChanged ? "no change" : isBetter ? "changed" : "change not confirmed"));
+    if (!isBetter) {
+      return;
+    }
+    for (final Unit unit : ProEndCheck.inOrder(found.keySet())) {
+      final Territory from = planned.get(unit);
+      final Territory to = found.get(unit);
+      if (!from.equals(to)) {
+        ProLogger.debug(
+            String.format("End check: %s ends in %s, not %s", unit.getType().getName(), to, from));
+        moveMap.get(from).getUnits().remove(unit);
+        moveMap.get(to).addUnit(unit);
+      }
+    }
+  }
+
+  private static void logReply(final String position, final List<ProEnemyReply.Hit> reply) {
+    for (final ProEnemyReply.Hit hit : reply) {
+      ProLogger.debug(
+          String.format(
+              "End check: reply to the %s end on %s gains %.1f with %s",
+              position,
+              hit.target().getName(),
+              hit.attack().gain(),
+              summarizeUnits(hit.attack().attackers())));
+    }
+  }
+
+  private boolean canChangeEnd(
+      final Unit unit, final ProTerritory planned, final Map<Unit, Set<Territory>> options) {
+    return unit.isOwnedBy(player)
+        && Matches.unitIsNotInfrastructure().test(unit)
+        && !planned.getCantMoveUnits().contains(unit)
+        && options.getOrDefault(unit, Set.of()).size() > 1
+        // Allied planes aboard move with their carrier, so their place is not ours to plan
+        && !(Matches.unitIsCarrier().test(unit) && !findAlliedPlanesAboard(unit).isEmpty());
+  }
+
+  /**
+   * Counts as the planner does: our carriers that can't move take planes only if the map says so.
+   */
+  private boolean fitsOnCarriers(
+      final Territory zone, final List<Unit> units, final Collection<Unit> cantMoveUnits) {
+    final List<Unit> counted = new ArrayList<>(units);
+    if (!Properties.getProduceNewFightersOnOldCarriers(data.getProperties())) {
+      counted.removeIf(ProMatches.unitIsOwnedCarrier(player).and(cantMoveUnits::contains));
+    }
+    final Optional<Unit> plane = counted.stream().filter(Matches.unitIsAir()).findAny();
+    if (plane.isEmpty()) {
+      return true;
+    }
+    counted.remove(plane.get());
+    return ProTransportUtils.validateCarrierCapacity(player, zone, counted, plane.get());
+  }
+
+  /** Where each unit ends the turn, with the cargo of the transports that keep it aboard. */
+  private Map<Unit, Territory> findEnds(
+      final Map<Territory, Set<Unit>> staying, final Map<Unit, Territory> planned) {
+    final Map<Unit, Territory> ends = new HashMap<>(planned);
+    staying.forEach((t, units) -> units.forEach(unit -> ends.put(unit, t)));
+    for (final Unit unit : List.copyOf(ends.keySet())) {
+      final Territory start = unitTerritoryMap.get(unit);
+      if (start != null && Matches.unitIsSeaTransport().test(unit)) {
+        unit.getTransporting(start).forEach(cargo -> ends.putIfAbsent(cargo, ends.get(unit)));
+      }
+    }
+    return ends;
+  }
+
+  /**
+   * Per enemy in turn order, the units that can attack each of {@code targets} once our units stand
+   * where {@code ends} says, cheapest first. A copy of the game with the units moved there finds
+   * them: on this one, planes that are still over a sea zone and ships that are about to leave bar
+   * the way of enemy ships.
+   */
+  private List<Map<Territory, List<Unit>>> findEnemyReach(
+      final Collection<Territory> targets, final Map<Unit, Territory> ends) {
+    final GameData copy =
+        GameDataUtils.cloneGameData(
+                data, GameDataManager.Options.builder().withDelegates(true).build())
+            .orElse(null);
+    if (copy == null) {
+      return List.of();
+    }
+    final Function<Territory, Territory> inCopy =
+        t -> copy.getMap().getTerritoryOrNull(t.getName());
+    ends.forEach(
+        (unit, end) -> {
+          final Unit unitInCopy = copy.getUnits().get(unit.getId());
+          final Territory start = unitTerritoryMap.get(unit);
+          if (unitInCopy == null || end.equals(start)) {
+            return;
+          }
+          copy.performChange(
+              start == null
+                  ? ChangeFactory.addUnits(inCopy.apply(end), List.of(unitInCopy))
+                  : ChangeFactory.moveUnits(
+                      inCopy.apply(start), inCopy.apply(end), List.of(unitInCopy)));
+        });
+    final ProData proDataOfCopy = new ProData(true);
+    proDataOfCopy.initializeSimulation(
+        proData.getProAi(), copy, copy.getPlayerList().getPlayerId(player.getName()));
+    final ProTerritoryManager manager = new ProTerritoryManager(calc, proDataOfCopy);
+    manager.populateEnemyAttackOptions(
+        List.of(), targets.stream().map(inCopy).collect(Collectors.toList()));
+    final ProOtherMoveOptions enemyOptions = manager.getEnemyAttackOptions();
+    final List<Map<Territory, List<Unit>>> reach = new ArrayList<>();
+    for (final GamePlayer enemy : ProUtils.getEnemyPlayersInTurnOrder(player)) {
+      final Map<Territory, List<Unit>> reachOfEnemy = new HashMap<>();
+      for (final Territory target : targets) {
+        final Set<Unit> units = new HashSet<>();
+        for (final ProTerritory enemyOption : enemyOptions.getAll(inCopy.apply(target))) {
+          Stream.concat(
+                  enemyOption.getMaxUnits().stream(), enemyOption.getMaxAmphibUnits().stream())
+              .map(unit -> data.getUnits().get(unit.getId()))
+              .forEach(units::add);
+        }
+        units.removeIf(
+            unit ->
+                !unit.isOwnedBy(enemy)
+                    || Matches.unitIsInfrastructure().test(unit)
+                    || (target.isWater()
+                        && Matches.unitIsSeaTransportButNotCombatSeaTransport().test(unit)));
+        if (!units.isEmpty()) {
+          final List<Unit> sorted = new ArrayList<>(units);
+          sorted.sort(
+              Comparator.comparingInt((Unit unit) -> proData.getUnitValue(unit.getType()))
+                  .thenComparing(Unit::getId));
+          reachOfEnemy.put(target, sorted);
+        }
+      }
+      reach.add(reachOfEnemy);
+    }
+    return reach;
   }
 
   private void findUnitsThatCantMove(

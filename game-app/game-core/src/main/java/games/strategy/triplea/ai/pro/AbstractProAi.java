@@ -99,7 +99,9 @@ public abstract class AbstractProAi extends AbstractAi {
     calc = new ProOddsCalculator(battleCalculator);
     combatMoveAi =
         new ProCombatMoveAi(this, proData.isPlanSearch() ? ProCombatMoveAi.PLAN_SEARCH_BUDGET : 0);
-    nonCombatMoveAi = new ProNonCombatMoveAi(this);
+    nonCombatMoveAi =
+        new ProNonCombatMoveAi(
+            this, proData.isEndCheck() ? ProNonCombatMoveAi.END_CHECK_BUDGET : 0);
     purchaseAi = new ProPurchaseAi(this);
     retreatAi = new ProRetreatAi(this);
     scrambleAi = new ProScrambleAi(this);

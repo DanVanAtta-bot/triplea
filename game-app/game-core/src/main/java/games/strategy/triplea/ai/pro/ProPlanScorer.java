@@ -32,10 +32,10 @@ class ProPlanScorer {
   static final double UNPLAYABLE = Double.NEGATIVE_INFINITY;
 
   /** Strength difference, see {@link ProBattleUtils}, that is enough to attack with. */
-  private static final double ENOUGH_STRENGTH = 60;
+  static final double ENOUGH_STRENGTH = 60;
 
   /** Strength difference below which the battle calculator counts an attack as hopeless. */
-  private static final double HOPELESS_STRENGTH = 45;
+  static final double HOPELESS_STRENGTH = 45;
 
   /** Win chance, in percent, from which a strafe would rather take the territory. */
   private static final double MAX_STRAFE_WIN = 50;
@@ -222,7 +222,7 @@ class ProPlanScorer {
   }
 
   /** The shortest start of {@code units} with that much strength, or none if all are too weak. */
-  private static List<Unit> findEnough(
+  static List<Unit> findEnough(
       final Territory t,
       final List<Unit> units,
       final Collection<Unit> defenders,

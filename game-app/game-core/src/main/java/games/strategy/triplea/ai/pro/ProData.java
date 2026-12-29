@@ -39,6 +39,12 @@ public final class ProData {
    */
   private final boolean planSearch;
 
+  /**
+   * Whether Hard Beta checks the end of its turn against the enemies' replies before it makes its
+   * noncombat moves. Off unless Java runs with {@code -Dtriplea.ai.endCheck=true}.
+   */
+  private final boolean endCheck;
+
   // Default values
   private boolean isSimulation = false;
   private double winPercentage = 95;
@@ -70,6 +76,7 @@ public final class ProData {
   public ProData(final boolean beta) {
     this.beta = beta;
     planSearch = beta && Boolean.getBoolean("triplea.ai.planSearch");
+    endCheck = beta && Boolean.getBoolean("triplea.ai.endCheck");
   }
 
   public void initialize(final AbstractProAi proAi) {
