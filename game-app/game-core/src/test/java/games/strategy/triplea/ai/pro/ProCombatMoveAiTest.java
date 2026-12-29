@@ -1320,6 +1320,53 @@ class ProCombatMoveAiTest {
   }
 
   @Test
+  void hardBetaStrikesWithPlanesThatOnlyTheirCarrierCanCatch() {
+    assertThat(planesStriking59SeaZone(0, 0)).hasSize(2);
+  }
+
+  /// All four planes reach the ships, but the carrier has room for two.
+  @Test
+  void hardBetaStrikesWithNoMorePlanesThanItsCarrierCanCatch() {
+    assertThat(planesStriking59SeaZone(2, 0)).hasSize(2);
+  }
+
+  @Test
+  void hardBetaDoesNotStrikeWhereTheEnemyThenSinksTheCarrier() {
+    assertThat(planesStriking59SeaZone(0, 6)).isEmpty();
+  }
+
+  /// A carrier with two fighters stands in 36 Sea Zone. From there and from Formosa, fighters that
+  /// attack the ships in 59 Sea Zone can go only one zone further, and no friendly land is there.
+  private static List<Unit> planesStriking59SeaZone(
+      final int fightersOnFormosa, final int americanFighters) {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    makeGameLowLuck(ww2v3);
+    final GamePlayer japanese = japanese(ww2v3);
+    final GamePlayer americans = americans(ww2v3);
+    final Set<String> japaneseLand = Set.of("Japan", "Formosa");
+    for (final Territory t : ww2v3.getMap().getTerritories()) {
+      removeFrom(t, t.getUnits());
+      if (!t.isWater() && !t.getOwner().isNull()) {
+        t.setOwner(japaneseLand.contains(t.getName()) ? japanese : americans);
+      }
+    }
+    addTo(territory("Japan", ww2v3), infantry(ww2v3).create(5, japanese));
+    addTo(territory("Formosa", ww2v3), fighter(ww2v3).create(fightersOnFormosa, japanese));
+    addTo(territory("36 Sea Zone", ww2v3), carrier(ww2v3).create(1, japanese));
+    addTo(territory("36 Sea Zone", ww2v3), fighter(ww2v3).create(2, japanese));
+    addTo(territory("Iwo Jima", ww2v3), infantry(ww2v3).create(1, americans));
+    addTo(territory("Iwo Jima", ww2v3), fighter(ww2v3).create(americanFighters, americans));
+    final Territory zone = territory("59 Sea Zone", ww2v3);
+    addTo(zone, destroyer(ww2v3).create(1, americans));
+    addTo(zone, transport(ww2v3).create(1, americans));
+
+    moveInCombat(
+        new ProAi("Japanese", "Hard Beta (AI)", true), ww2v3, japanese, "japaneseCombatMove");
+
+    return zone.getMatches(Matches.unitIsOwnedBy(japanese));
+  }
+
+  @Test
   void hardBetaDoesNotRaidWithABomberThatIsLostWhereItLands() {
     assertThat(bombersRaidingCanada(0)).isEmpty();
   }

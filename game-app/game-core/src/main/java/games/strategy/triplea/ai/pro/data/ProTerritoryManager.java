@@ -114,6 +114,29 @@ public class ProTerritoryManager {
         proData, player, proData.getMyUnitTerritories(), defendOptions, clearedTerritories, false);
   }
 
+  /** Where my ships other than transports could go in the noncombat move if none attacked. */
+  public Map<Unit, Set<Territory>> findNonCombatShipMoves() {
+    final ProMyMoveOptions options = new ProMyMoveOptions();
+    findNavalMoveOptions(
+        proData,
+        player,
+        proData.getMyUnitTerritories(),
+        options,
+        ProMatches.territoryHasNoEnemyUnitsOrCleared(player, List.of()),
+        List.of(),
+        false,
+        false);
+    return options.getUnitMoveMap();
+  }
+
+  /** An attack on {@code t}, which none of my units had as an option, with its scramblers. */
+  public ProTerritory newAttackOption(final Territory t) {
+    final Map<Territory, ProTerritory> added = new HashMap<>();
+    final ProTerritory attack = proData.getProTerritory(added, t);
+    findScrambleOptions(proData, player, added);
+    return attack;
+  }
+
   public void populateEnemyAttackOptions(
       final Collection<Territory> clearedTerritories,
       final Collection<Territory> territoriesToCheck) {
