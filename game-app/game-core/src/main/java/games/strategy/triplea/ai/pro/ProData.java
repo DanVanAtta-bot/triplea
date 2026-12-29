@@ -34,8 +34,8 @@ public final class ProData {
   private final boolean beta;
 
   /**
-   * Whether Hard Beta times its land purchases by the turn they reach the front. Off unless Java
-   * runs with {@code -Dtriplea.ai.queueBuy=true}.
+   * Whether Hard Beta times its land purchases by the turn they reach the front. On unless Java
+   * runs with {@code -Dtriplea.ai.queueBuy=false}.
    */
   private final boolean queueBuy;
 
@@ -69,7 +69,7 @@ public final class ProData {
 
   public ProData(final boolean beta) {
     this.beta = beta;
-    queueBuy = beta && Boolean.getBoolean("triplea.ai.queueBuy");
+    queueBuy = beta && !"false".equals(System.getProperty("triplea.ai.queueBuy"));
   }
 
   public void initialize(final AbstractProAi proAi) {

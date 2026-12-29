@@ -264,12 +264,12 @@ public class ProPurchaseAiTest {
   }
 
   @Test
-  void theQueueRuleIsOffWithoutItsFlagAndForStockHard() {
-    assertThat(new ProData(true).isQueueBuy()).isFalse();
-    System.setProperty("triplea.ai.queueBuy", "true");
+  void theQueueRuleIsOnForHardBetaUnlessItsFlagTurnsItOff() {
+    assertThat(new ProData(true).isQueueBuy()).isTrue();
+    assertThat(new ProData(false).isQueueBuy()).isFalse();
+    System.setProperty("triplea.ai.queueBuy", "false");
     try {
-      assertThat(new ProData(true).isQueueBuy()).isTrue();
-      assertThat(new ProData(false).isQueueBuy()).isFalse();
+      assertThat(new ProData(true).isQueueBuy()).isFalse();
     } finally {
       System.clearProperty("triplea.ai.queueBuy");
     }
