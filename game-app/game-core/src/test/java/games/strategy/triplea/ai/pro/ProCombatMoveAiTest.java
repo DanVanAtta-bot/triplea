@@ -931,7 +931,7 @@ class ProCombatMoveAiTest {
     ww2v3.getProperties().set(Constants.PARTIAL_AMPHIBIOUS_RETREAT, canPlanesRetreat);
     addTo(
         territory("Hawaiian Islands", ww2v3),
-        infantry(ww2v3).create(defenders - 1, americans(ww2v3)));
+        armour(ww2v3).create(defenders - 1, americans(ww2v3)));
     return fightersJoiningTheLanding(ww2v3);
   }
 
