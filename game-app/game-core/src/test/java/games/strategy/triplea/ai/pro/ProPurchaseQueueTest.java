@@ -76,7 +76,7 @@ class ProPurchaseQueueTest {
   /// Of 8 slow units, 6 infantry and 2 artillery are the most artillery that keeps one per three
   /// infantry.
   @Test
-  void aShutCapTakesOneOtherSlowUnitPerThreeInfantryAndNothingElse() {
+  void aShutCapTakesOneOtherSlowUnitPerThreeInfantry() {
     final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
     final UnitType infantry = infantry(ww2v3);
     final List<Unit> bought = new ArrayList<>(infantry.create(7, germans));
@@ -86,13 +86,26 @@ class ProPurchaseQueueTest {
     assertThat(queue.fitsShutCap(bought, option("infantry"), option("artillery"), infantry))
         .isTrue();
     assertThat(queue.fitsShutCap(bought, option("infantry"), option("armour"), infantry)).isFalse();
-    assertThat(queue.fitsShutCap(bought, option("infantry"), option("fighter"), infantry))
-        .isFalse();
     bought.removeFirst();
     bought.addAll(artillery(ww2v3).create(1, germans));
     assertThat(queue.supportRoom(bought, infantry)).isZero();
     assertThat(queue.fitsShutCap(bought, option("infantry"), option("artillery"), infantry))
         .isFalse();
+  }
+
+  /// The 2 infantry bought cover the 2 armour bought with them, so neither may become a fighter; a
+  /// third one may.
+  @Test
+  void aPlaneAtAShutCapTakesNoCoverFromTheArmourBoughtWithIt() {
+    final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
+    final UnitType infantry = infantry(ww2v3);
+    final List<Unit> bought = new ArrayList<>(armour(ww2v3).create(2, germans));
+    bought.addAll(infantry.create(2, germans));
+
+    assertThat(queue.fitsShutCap(bought, option("infantry"), option("fighter"), infantry))
+        .isFalse();
+    bought.addAll(infantry.create(1, germans));
+    assertThat(queue.fitsShutCap(bought, option("infantry"), option("fighter"), infantry)).isTrue();
   }
 
   /// From Poland the enemy is one step away, so infantry bought there arrives with the armour.

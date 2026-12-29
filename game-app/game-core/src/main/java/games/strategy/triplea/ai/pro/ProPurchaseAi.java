@@ -91,8 +91,10 @@ class ProPurchaseAi {
   private ProResourceTracker resourceTracker;
   private ProTerritoryManager territoryManager;
   private final ProCaptureChainUtils.Cache chains = new ProCaptureChainUtils.Cache();
-  // Factories whose fast units decide a battle this turn: they keep every one of them.
-  private final Set<Territory> fastUnitsDecideAt = new HashSet<>();
+  // The fast unit that decides a battle this turn, by the factory that buys it and keeps it
+  private final Map<Territory, UnitType> fastUnitsDecideAt = new HashMap<>();
+  // The targets those fast units are bought for: each is asked for once a turn
+  private final Set<Territory> fastUnitTargets = new HashSet<>();
   private boolean isBid = false;
 
   ProPurchaseAi(final AbstractProAi ai) {
@@ -631,6 +633,7 @@ class ProPurchaseAi {
     territoryManager = new ProTerritoryManager(calc, proData);
     chains.clear();
     fastUnitsDecideAt.clear();
+    fastUnitTargets.clear();
     isBid = false;
     final ProPurchaseOptionMap purchaseOptions = proData.getPurchaseOptions();
 
@@ -1744,13 +1747,11 @@ class ProPurchaseAi {
         enemyDistance = 10;
       }
       final Optional<ProPurchaseQueue> queue = findQueue(t, purchaseOptions.getLandOptions());
-      final boolean fastUnitsDecide =
+      int decidingFastUnits =
           queue.isPresent()
-              && fastUnitsDecide(
-                  t, queue.get(), landAttackOptions, placeTerritory, remainingUnitProduction);
-      if (fastUnitsDecide) {
-        fastUnitsDecideAt.add(t);
-      }
+              ? fastUnitsThatDecide(
+                  t, queue.get(), landAttackOptions, placeTerritory, remainingUnitProduction)
+              : 0;
       final int fodderPercent = 80 - enemyDistance * 5;
       ProLogger.debug(t + ", enemyDistance=" + enemyDistance + ", fodderPercent=" + fodderPercent);
       final Set<Territory> neighbors =
@@ -1795,8 +1796,9 @@ class ProPurchaseAi {
             landAttackOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
         removeInvalidPurchaseOptions(
             landDefenseOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
+        Optional<ProPurchaseOption> decidingFastUnit = Optional.empty();
         if (queue.isPresent()) {
-          // Fast units only while the wave covers them, and first where they decide a battle.
+          // Fast units only while the wave covers them, and first the ones that decide a battle.
           // After that the cheapest hit points, with other slow units at the balanced-army ratio.
           final List<Unit> bought = findBoughtUnits(placeTerritory.getPlaceUnits());
           bought.addAll(unitsToPlace);
@@ -1808,14 +1810,18 @@ class ProPurchaseAi {
             landFodderOptions.retainAll(fodder.stream().toList());
             selectFodderUnit =
                 fodder.isEmpty() || queue.get().supportRoom(bought, fodder.get().getUnitType()) < 1;
-          } else if (fastUnitsDecide) {
-            selectFodderUnit = false;
+          } else if (decidingFastUnits > 0) {
+            decidingFastUnit = bestFastUnit(queue.get(), landAttackOptions);
           }
         }
 
         // Select purchase option
-        Optional<ProPurchaseOption> optionalSelectedOption = Optional.empty();
-        if (!selectFodderUnit && attackAndDefenseDifference > 0 && !landDefenseOptions.isEmpty()) {
+        Optional<ProPurchaseOption> optionalSelectedOption = decidingFastUnit;
+        if (decidingFastUnit.isPresent()) {
+          decidingFastUnits--;
+        } else if (!selectFodderUnit
+            && attackAndDefenseDifference > 0
+            && !landDefenseOptions.isEmpty()) {
           final Map<ProPurchaseOption, Double> defenseEfficiencies = new HashMap<>();
           for (final ProPurchaseOption ppo : landDefenseOptions) {
             defenseEfficiencies.put(
@@ -3289,14 +3295,14 @@ class ProPurchaseAi {
       final List<ProPurchaseOption> options,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
     final Territory t = place.getTerritory();
-    if (fastUnitsDecideAt.contains(t)) {
-      return Optional.empty();
-    }
     final List<Unit> stack =
         CollectionUtils.getMatches(place.getDefendingUnits(), Matches.unitIsOwnedBy(player));
     stack.addAll(place.getPlaceUnits());
     final List<Unit> allBought = placedUnits(purchaseTerritories);
     for (final ProPurchaseOption current : options) {
+      if (current.getUnitType().equals(fastUnitsDecideAt.get(t))) {
+        continue;
+      }
       final List<Unit> removed =
           CollectionUtils.getNMatches(
               findBoughtUnits(place.getPlaceUnits()),
@@ -3434,29 +3440,35 @@ class ProPurchaseAi {
     return queue;
   }
 
+  /** The fast land unit with the most attack per PU: the one bought where fast units decide. */
+  private static Optional<ProPurchaseOption> bestFastUnit(
+      final ProPurchaseQueue queue, final List<ProPurchaseOption> landOptions) {
+    return landOptions.stream()
+        .filter(o -> queue.isFast(o) && o.getQuantity() == 1 && o.getCost() > 0)
+        .max(Comparator.comparingDouble(o -> o.getAttack() / o.getCost()));
+  }
+
   /**
-   * Whether the fast land units {@code factory} can buy and cover take an enemy factory or capital
-   * that the units already walking there don't, on a turn slow units bought now would miss.
+   * How many fast land units {@code factory} can buy and cover that take an enemy factory or
+   * capital which the units already walking there don't, on a turn slow units bought now would
+   * miss; 0 when there is no such target, or its fast units were bought at another factory.
    */
-  private boolean fastUnitsDecide(
+  private int fastUnitsThatDecide(
       final Territory factory,
       final ProPurchaseQueue queue,
       final List<ProPurchaseOption> landOptions,
       final ProPlaceTerritory place,
       final int slots) {
-    final Optional<ProPurchaseOption> fast =
-        landOptions.stream()
-            .filter(o -> queue.isFast(o) && o.getQuantity() == 1 && o.getCost() > 0)
-            .max(Comparator.comparingDouble(o -> o.getAttack() / o.getCost()));
+    final Optional<ProPurchaseOption> fast = bestFastUnit(queue, landOptions);
     if (fast.isEmpty()) {
-      return false;
+      return 0;
     }
     final int count =
         Math.min(
             Math.min(slots, queue.fastRoom(findBoughtUnits(place.getPlaceUnits()))),
             resourceTracker.getRemainingPUs(data) / fast.get().getCost());
     if (count < 1) {
-      return false;
+      return 0;
     }
     final int fastMove = fast.get().getMovement();
     final GameMap map = data.getMap();
@@ -3468,7 +3480,8 @@ class ProPurchaseAi {
         CollectionUtils.getMatches(map.getNeighbors(factory, 2 * fastMove, canWalk), isPrize)) {
       final int distance = map.getDistance(factory, prize, canWalk);
       final int turns = ProPurchaseQueue.turnsToWalk(distance, fastMove);
-      if (turns >= ProPurchaseQueue.turnsToWalk(distance, queue.slowMove())) {
+      if (turns >= ProPurchaseQueue.turnsToWalk(distance, queue.slowMove())
+          || fastUnitTargets.contains(prize)) {
         continue;
       }
       final List<Unit> attackers =
@@ -3498,10 +3511,12 @@ class ProPurchaseAi {
               winsWithout));
       if (winsWithout < proData.getMinWinPercentage()
           && winsWith >= proData.getMinWinPercentage()) {
-        return true;
+        fastUnitsDecideAt.put(factory, fast.get().getUnitType());
+        fastUnitTargets.add(prize);
+        return count;
       }
     }
-    return false;
+    return 0;
   }
 
   /**
@@ -3601,11 +3616,16 @@ class ProPurchaseAi {
         final List<Unit> bought = findBoughtUnits(placeTerritory.getPlaceUnits());
         final boolean isCapShut =
             queue.isPresent() && !queue.get().coversFastUnitInsteadOf(bought, minPurchaseOption);
+        // PUs that outrun the slots of a shut cap buy one plane a turn
+        final boolean isFirstPlane =
+            findBoughtUnits(placedUnits(purchaseTerritories)).stream()
+                .noneMatch(Matches.unitIsAir());
         for (final ProPurchaseOption ppo : purchaseOptionsForTerritory) {
           if (!ppo.isConsumesUnits()
               && ppo.getCost() > minPurchaseOption.getCost()
               && (isCapShut
-                  ? fodder.isPresent()
+                  ? (!ppo.isAir() || isFirstPlane)
+                      && fodder.isPresent()
                       && queue.get().fitsShutCap(bought, minPurchaseOption, ppo, fodder.get())
                   : !swappedInSupport.contains(ppo.getUnitType()))
               && (ppo.isAir()
@@ -3623,7 +3643,8 @@ class ProPurchaseAi {
                 efficiency *= 10;
               }
             }
-            if (ppo.getCarrierCost() > 0) {
+            // A shut cap's plane is for the land front, whatever the carriers need
+            if (ppo.getCarrierCost() > 0 && !isCapShut) {
               final int unusedLocalCarrierCapacity =
                   ProTransportUtils.getUnusedLocalCarrierCapacity(
                       player, t, placeTerritory.getPlaceUnits());

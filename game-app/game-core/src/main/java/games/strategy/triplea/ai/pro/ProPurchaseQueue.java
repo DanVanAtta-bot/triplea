@@ -118,7 +118,8 @@ record ProPurchaseQueue(
 
   /**
    * Whether, with the cap shut, one {@code current} unit of {@code bought} may become an {@code
-   * upgrade}: only a slow land unit that the balanced-army ratio has room for.
+   * upgrade}: a slow land unit that the balanced-army ratio has room for, or a plane that takes no
+   * cover from the fast units bought with it.
    */
   boolean fitsShutCap(
       final Collection<Unit> bought,
@@ -126,8 +127,16 @@ record ProPurchaseQueue(
       final ProPurchaseOption upgrade,
       final UnitType fodder) {
     final List<Unit> after = without(bought, current);
+    if (upgrade.isAir()) {
+      return uncovered(after) <= uncovered(bought);
+    }
     after.addAll(upgrade.createTempUnits());
-    return !upgrade.isAir() && !isFast(upgrade) && supportRoom(after, fodder) >= 0;
+    return !isFast(upgrade) && supportRoom(after, fodder) >= 0;
+  }
+
+  /** How many fast land units of {@code bought} lack cover: the shortage beyond the wave's own. */
+  private int uncovered(final Collection<Unit> bought) {
+    return Math.max(0, -fastRoom(bought) - Math.max(0, fast.size() - slow.size()));
   }
 
   private static List<Unit> without(

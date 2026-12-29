@@ -244,11 +244,23 @@ public class ProPurchaseAiTest {
 
   /// The 12 armour at Russia's border have only 2 infantry with them, so none bought would be
   /// covered: the 10 slots become infantry with an artillery per three (and the one that the
-  /// support swap may add), and the other PUs are kept.
+  /// support swap may add). Of the PUs left over, 7 turn one infantry into a fighter and the rest
+  /// is kept.
   @Test
-  void betaWithTheQueueBuysInfantryAndAnArtilleryPerThreeWhileNoArmourIsCovered() {
+  void betaWithTheQueueBuysInfantryAnArtilleryPerThreeAndOnePlaneWhileNoArmourIsCovered() {
     assertThat(russianPurchase("true", "Germany", 40, 60, 12))
-        .isIn(Map.of("infantry", 8L, "artillery", 2L), Map.of("infantry", 7L, "artillery", 3L));
+        .isIn(
+            Map.of("infantry", 7L, "artillery", 2L, "fighter", 1L),
+            Map.of("infantry", 6L, "artillery", 3L, "fighter", 1L));
+  }
+
+  /// The German capital, 4 moves from Russia, is empty: armour bought now takes it in two turns,
+  /// infantry would need four. The 2 infantry in Russia cover 2 armour, so Beta buys those first
+  /// and spends the other 9 PUs as usual: with no more armour covered, on infantry.
+  @Test
+  void betaWithTheQueueBuysFirstTheArmourThatTakesACapitalAndThenAsUsual() {
+    assertThat(russianPurchase("true", "France", 1, 19, 0))
+        .isEqualTo(Map.of("armour", 2L, "infantry", 3L));
   }
 
   @Test
