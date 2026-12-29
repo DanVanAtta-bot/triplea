@@ -32,6 +32,7 @@ public class ProOddsCalculator {
   private boolean stopped = false;
   private int retreatAfterRound = -1;
   private @Nullable String attackerOrderOfLosses = null;
+  private int runFactor = 1;
 
   /**
    * What tells two simulated battles apart. Everything else a simulation reads stays the same until
@@ -295,6 +296,11 @@ public class ProOddsCalculator {
         proData, t, attackingUnits, defendingUnits, bombardingUnits, checkSubmerge, false);
   }
 
+  /** Simulates every battle {@code runFactor} times as often, for results that are compared. */
+  public void setRunFactor(final int runFactor) {
+    this.runFactor = runFactor;
+  }
+
   /** Simulates the specified battle, or returns the result of an earlier identical simulation. */
   private ProBattleResult callBattleCalc(
       final ProData proData,
@@ -376,7 +382,7 @@ public class ProOddsCalculator {
     }
 
     final int minArmySize = Math.min(mainBattleAttackers.size(), mainBattleDefenders.size());
-    final int runCount = Math.max(16, 100 - minArmySize);
+    final int runCount = runFactor * Math.max(16, 100 - minArmySize);
     AggregateResults results =
         calc.calculate(
             attacker,

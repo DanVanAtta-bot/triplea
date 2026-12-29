@@ -5,6 +5,7 @@ import static java.util.function.Predicate.not;
 
 import com.google.common.base.Preconditions;
 import games.strategy.engine.data.GameData;
+import games.strategy.engine.data.GameMap;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.MoveDescription;
 import games.strategy.engine.data.Route;
@@ -87,6 +88,11 @@ class ProNonCombatMoveAi {
   static final int END_CHECK_BUDGET = 200;
 
   private static final Duration END_CHECK_TIME = Duration.ofSeconds(10);
+
+  /**
+   * A change is kept for a few TUV, which is less than two simulations of the usual size differ.
+   */
+  private static final int END_CHECK_RUN_FACTOR = 4;
 
   private final ProOddsCalculator calc;
   private final ProData proData;
@@ -270,7 +276,12 @@ class ProNonCombatMoveAi {
     }
 
     if (endCheckBudget > 0) {
-      checkTurnEnd(moveMap, endOptions, endCheckBudget);
+      calc.setRunFactor(END_CHECK_RUN_FACTOR);
+      try {
+        checkTurnEnd(moveMap, endOptions, endCheckBudget);
+      } finally {
+        calc.setRunFactor(1);
+      }
     }
 
     // Calculate move routes and perform moves
@@ -375,16 +386,21 @@ class ProNonCombatMoveAi {
                         ? CollectionUtils.getMatches(units, not(Matches.unitIsLand()))
                         : units)));
 
+    final Map<List<Object>, Map<Territory, Double>> threats = new HashMap<>();
     final ProEndCheck.Board board =
         new ProEndCheck.Board(
             fixed,
             options,
             findEnemyReach(moveMap.keySet(), findEnds(staying, planned)),
-            t -> t.isWater() ? moveMap.get(t).getSeaValue() : moveMap.get(t).getValue(),
+            (unit, from) ->
+                threats.computeIfAbsent(
+                    List.of(unit.getType(), from), key -> findThreats(data, player, unit, from)),
+            data.getMap()::getDistance,
             unit -> proData.getUnitValue(unit.getType()),
             (zone, units) -> fitsOnCarriers(zone, units, moveMap.get(zone).getCantMoveUnits()));
     final List<ProEnemyReply.AttackEstimate> attackEstimates =
         ProEndCheck.estimateWith(calc, proData);
+    proData.getBattleResults().clear();
     final ProEndCheck check = new ProEndCheck(board, attackEstimates);
     final Map<Unit, Territory> found = check.improve(planned, budget, END_CHECK_TIME);
     logReply("planned", check.findReply(planned));
@@ -396,16 +412,18 @@ class ProNonCombatMoveAi {
       proData.getBattleResults().clear();
     }
     final ProEndCheck recheck = isChanged ? new ProEndCheck(board, attackEstimates) : check;
-    final double plannedGain = recheck.findGain(planned);
-    final double foundGain = recheck.findGain(found);
-    final boolean isBetter = foundGain < plannedGain;
+    final double plannedGain = (check.findGain(planned) + recheck.findGain(planned)) / 2;
+    final double foundGain = (check.findGain(found) + recheck.findGain(found)) / 2;
+    final double threatGivenUp = check.findThreatGivenUp(planned, found);
+    final boolean isBetter = plannedGain - foundGain - threatGivenUp >= ProEndCheck.MIN_GAIN;
     ProLogger.info(
         String.format(
-            "End check: %d positions in %d ms, enemy gain %.1f -> %.1f, %s",
+            "End check: %d positions in %d ms, enemy gain %.1f -> %.1f, threat given up %.1f, %s",
             check.countScoredPositions(),
             Duration.ofNanos(System.nanoTime() - startTime).toMillis(),
             plannedGain,
             foundGain,
+            threatGivenUp,
             !isChanged ? "no change" : isBetter ? "changed" : "change not confirmed"));
     if (!isBetter) {
       return;
@@ -415,11 +433,55 @@ class ProNonCombatMoveAi {
       final Territory to = found.get(unit);
       if (!from.equals(to)) {
         ProLogger.debug(
-            String.format("End check: %s ends in %s, not %s", unit.getType().getName(), to, from));
+            String.format(
+                "End check: %s ends in %s, not %s, %s",
+                unit.getType().getName(),
+                to,
+                from,
+                check.keepsThreat(unit, from, to)
+                    ? "keeps its threat"
+                    : String.format(
+                        "gives up threat %.1f", check.findThreatGivenUp(unit, from, to))));
         moveMap.get(from).getUnits().remove(unit);
         moveMap.get(to).addUnit(unit);
       }
     }
+  }
+
+  /**
+   * The enemy land, and the sea zones with enemy units, that {@code unit} can attack next turn from
+   * {@code from}, with what its threat on each is worth: its chance to hit times the production.
+   */
+  static Map<Territory, Double> findThreats(
+      final GameData data, final GamePlayer player, final Unit unit, final Territory from) {
+    final GameMap map = data.getMap();
+    final int movement = unit.getUnitAttachment().getMovement(player);
+    final Set<Territory> inReach = new HashSet<>();
+    if (Matches.unitIsAir().test(unit)) {
+      // A plane has to land again
+      inReach.addAll(map.getNeighbors(from, Math.max(1, movement - 1)));
+    } else if (Matches.unitIsSea().test(unit)) {
+      inReach.add(from);
+      inReach.addAll(map.getNeighbors(from, movement, Matches.territoryIsWater()));
+      List.copyOf(inReach).forEach(zone -> inReach.addAll(map.getNeighbors(zone)));
+    } else {
+      // shortcut: counts land behind defended enemy land and no landing from transports; follow
+      // the move validation once a threat decides more than whether a unit may step back
+      inReach.addAll(
+          map.getNeighbors(
+              from, movement, ProMatches.territoryCanPotentiallyMoveLandUnits(player)));
+    }
+    final double hitChance =
+        (double) unit.getUnitAttachment().getAttack(player) / data.getDiceSides();
+    final Predicate<Territory> isEnemyLand =
+        ProMatches.territoryIsEnemyNotPassiveNeutralLand(player);
+    final Map<Territory, Double> threats = new HashMap<>();
+    for (final Territory t : inReach) {
+      if (t.isWater() ? t.anyUnitsMatch(Matches.enemyUnit(player)) : isEnemyLand.test(t)) {
+        threats.put(t, hitChance * TerritoryAttachment.getProduction(t));
+      }
+    }
+    return threats;
   }
 
   private static void logReply(final String position, final List<ProEnemyReply.Hit> reply) {

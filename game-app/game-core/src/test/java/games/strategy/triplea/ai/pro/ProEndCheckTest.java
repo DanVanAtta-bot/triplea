@@ -25,7 +25,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.ToIntBiFunction;
 import org.junit.jupiter.api.Test;
 import org.sonatype.goodies.prefs.memory.MemoryPreferences;
 
@@ -46,6 +48,9 @@ class ProEndCheckTest {
   private final List<Unit> russianArmy = infantry(gameData).create(6, russians(gameData));
   private List<Map<Territory, List<Unit>>> reach = List.of(Map.of(front, russianArmy));
   private final Map<Territory, List<Unit>> nobodyFixed = Map.of(front, List.of(), home, List.of());
+  private final Territory enemyLand = territory("Karelia S.S.R.", gameData);
+  private BiFunction<Unit, Territory, Map<Territory, Double>> threats = (unit, from) -> Map.of();
+  private ToIntBiFunction<Territory, Territory> distance = (from, to) -> 1;
 
   private List<Unit> german(final UnitType type, final int count) {
     return type.create(count, germans(gameData));
@@ -81,7 +86,8 @@ class ProEndCheckTest {
       final BiPredicate<Territory, List<Unit>> fitsOnCarriers,
       final ProEnemyReply.AttackEstimate attackEstimate) {
     return new ProEndCheck(
-        new ProEndCheck.Board(fixed, options, reach, t -> 0, ProEndCheckTest::cost, fitsOnCarriers),
+        new ProEndCheck.Board(
+            fixed, options, reach, threats, distance, ProEndCheckTest::cost, fitsOnCarriers),
         List.of(attackEstimate));
   }
 
@@ -153,6 +159,86 @@ class ProEndCheckTest {
   }
 
   @Test
+  void aTankStaysRatherThanGoWhereItThreatensLess() {
+    final List<Unit> tanks = german(armour(gameData), 2);
+    final Map<Unit, Territory> planned = planned(tanks, front);
+    final Territory lesserLand = territory("Archangel", gameData);
+    threats =
+        (unit, from) ->
+            from.equals(front) ? Map.of(enemyLand, 2.0, lesserLand, 1.0) : Map.of(lesserLand, 1.0);
+
+    final Map<Unit, Territory> found =
+        check(options(tanks, front, home), KILL_ALL).improve(planned, BUDGET, TIME);
+
+    assertThat(found).isEqualTo(planned);
+  }
+
+  @Test
+  void aTankLeavesForTheNearestPlaceWhereItKeepsItsThreat() {
+    final List<Unit> tanks = german(armour(gameData), 2);
+    final Territory near = territory("Western Europe", gameData);
+    final Territory far = territory("Balkans", gameData);
+    final Territory lesserLand = territory("Archangel", gameData);
+    threats =
+        (unit, from) ->
+            from.equals(home)
+                ? Map.of()
+                : from.equals(front)
+                    ? Map.of(enemyLand, 2.0, lesserLand, 1.0)
+                    : Map.of(enemyLand, 2.0);
+    distance = (from, to) -> to.equals(near) ? 1 : 2;
+
+    final Map<Unit, Territory> found =
+        check(options(tanks, front, home, near, far), KILL_ALL)
+            .improve(planned(tanks, front), BUDGET, TIME);
+
+    assertThat(found.values()).containsOnly(near);
+  }
+
+  @Test
+  void aStackGivesUpItsThreatWhenTheEnemyGainsMuchMoreFromIt() {
+    final List<Unit> tanks = german(armour(gameData), 4);
+    threats = (unit, from) -> from.equals(front) ? Map.of(enemyLand, 1.0) : Map.of();
+
+    final Map<Unit, Territory> found =
+        check(options(tanks, front, home), KILL_ALL).improve(planned(tanks, front), BUDGET, TIME);
+
+    assertThat(found.values()).containsOnly(home);
+  }
+
+  @Test
+  void aStackStaysWhenItsThreatIsWorthWhatTheEnemyGainsFromIt() {
+    final List<Unit> tanks = german(armour(gameData), 4);
+    final Map<Unit, Territory> planned = planned(tanks, front);
+    threats = (unit, from) -> from.equals(front) ? Map.of(enemyLand, 5.0) : Map.of();
+
+    final Map<Unit, Territory> found =
+        check(options(tanks, front, home), KILL_ALL).improve(planned, BUDGET, TIME);
+
+    assertThat(found).isEqualTo(planned);
+  }
+
+  @Test
+  void coverComesBeforeTheTanksLeave() {
+    final List<Unit> tanks = german(armour(gameData), 2);
+    final List<Unit> infantry = german(infantry(gameData), 3);
+    final Map<Unit, Set<Territory>> options = options(tanks, front, home);
+    options.putAll(options(infantry, front, home));
+    final Map<Unit, Territory> planned = planned(tanks, front);
+    planned.putAll(planned(infantry, home));
+
+    final Map<Unit, Territory> found =
+        check(
+                options,
+                (target, available, defenders) ->
+                    new ProEnemyReply.Attack(
+                        defenders.size() < 4 ? cost(defenders) : 0, false, available, List.of()))
+            .improve(planned, BUDGET, TIME);
+
+    assertThat(tanks).allSatisfy(tank -> assertThat(found.get(tank)).isEqualTo(front));
+  }
+
+  @Test
   void infantryPlannedForElsewhereCoversTanksThatCantMove() {
     final List<Unit> tanks = german(armour(gameData), 2);
     final List<Unit> infantry = german(infantry(gameData), 3);
@@ -209,7 +295,8 @@ class ProEndCheckTest {
                       nobodyFixed,
                       options(bombers, front, home),
                       reach,
-                      t -> 0,
+                      threats,
+                      distance,
                       ProEndCheckTest::cost,
                       (zone, units) -> true),
                   ProEndCheck.estimateWith(ai.getCalc(), ai.getProData()))
@@ -277,6 +364,28 @@ class ProEndCheckTest {
   }
 
   @Test
+  void anAttackThatIsSureToWinGainsAllThatItSinks() {
+    ClientSetting.setPreferences(new MemoryPreferences());
+    final ProAi ai = new ProAi("Germans", "Hard Beta (AI)", true);
+    try {
+      ai.prepareData(gameData);
+      ai.getProData().initializeSimulation(ai, gameData, germans(gameData));
+      final List<Unit> attackers = destroyer(gameData).create(10, russians(gameData));
+      final List<Unit> defenders = german(destroyer(gameData), 4);
+      final int sunk = 4 * ai.getProData().getUnitValue(destroyer(gameData));
+
+      final ProEnemyReply.Attack allIn =
+          ProEndCheck.estimateWith(ai.getCalc(), ai.getProData())
+              .get(1)
+              .estimate(baltic, attackers, defenders);
+
+      assertThat(allIn.gain()).isGreaterThan(0.9 * sunk);
+    } finally {
+      ai.stopGame();
+    }
+  }
+
+  @Test
   void anEnemyAttacksTheWayThatGainsItMore() {
     final List<Unit> tanks = german(armour(gameData), 2);
     final ProEnemyReply.AttackEstimate weak =
@@ -288,7 +397,8 @@ class ProEndCheckTest {
                     nobodyFixed,
                     options(tanks, front, home),
                     reach,
-                    t -> 0,
+                    threats,
+                    distance,
                     ProEndCheckTest::cost,
                     (zone, units) -> true),
                 List.of(weak, KILL_ALL))
