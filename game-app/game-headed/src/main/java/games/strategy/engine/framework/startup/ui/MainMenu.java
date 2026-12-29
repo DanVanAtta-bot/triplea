@@ -140,7 +140,7 @@ public class MainMenu extends JPanel {
                 newToolButtons(quitAction)),
             ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
             ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-    entries.setBorder(null);
+    entries.setBorder(BorderFactory.createEmptyBorder());
     entries.getVerticalScrollBar().setUnitIncrement(16);
     add(entries, BorderLayout.CENTER);
   }

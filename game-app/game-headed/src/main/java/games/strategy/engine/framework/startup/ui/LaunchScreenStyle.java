@@ -43,7 +43,12 @@ public class LaunchScreenStyle {
     trackKeyboardNavigation();
     styleAsText(button);
     enlargeFont(button, fontIncrease);
-    button.addPropertyChangeListener("UI", e -> enlargeFont(button, fontIncrease));
+    button.addPropertyChangeListener(
+        "UI",
+        e -> {
+          enlargeFont(button, fontIncrease);
+          updateHighlight(button);
+        });
     button.setBorder(new HighlightBarBorder());
     button.setHorizontalAlignment(SwingConstants.LEADING);
   }
