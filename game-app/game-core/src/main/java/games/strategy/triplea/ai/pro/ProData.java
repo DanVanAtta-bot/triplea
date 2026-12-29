@@ -33,6 +33,12 @@ public final class ProData {
   /** Turns on behavior still under evaluation; only the "Hard Beta" AI sets it. */
   private final boolean beta;
 
+  /**
+   * Whether Hard Beta times its land purchases by the turn they reach the front. Off unless Java
+   * runs with {@code -Dtriplea.ai.queueBuy=true}.
+   */
+  private final boolean queueBuy;
+
   // Default values
   private boolean isSimulation = false;
   private double winPercentage = 95;
@@ -63,6 +69,7 @@ public final class ProData {
 
   public ProData(final boolean beta) {
     this.beta = beta;
+    queueBuy = beta && Boolean.getBoolean("triplea.ai.queueBuy");
   }
 
   public void initialize(final AbstractProAi proAi) {

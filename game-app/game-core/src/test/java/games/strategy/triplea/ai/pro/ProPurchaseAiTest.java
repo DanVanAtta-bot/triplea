@@ -227,8 +227,55 @@ public class ProPurchaseAiTest {
         .containsExactlyEntriesOf(Map.of("infantry", 10L));
   }
 
+  /// With the queue rule, 21 German infantry next to Russia's empty border, owned by a Germany
+  /// that earns far more, make a front that can't be won: all 30 PUs stay infantry.
+  @Test
+  void betaWithTheQueueBuysOnlyInfantryForAFrontItCantWin() {
+    assertThat(russianPurchaseWithTheQueue("East Poland", 21, 30))
+        .containsExactlyEntriesOf(Map.of("infantry", 10L));
+  }
+
+  /// Russia has 60 PUs for 10 slots and no German unit is near, so the PUs left after 10 infantry
+  /// upgrade them: to armour, without the queue. Next to the border, what is bought arrives
+  /// together, so with the queue each armour or fighter needs one of the 2 infantry that stand
+  /// there or a slow unit bought with it.
+  @Test
+  void betaWithTheQueueBuysNoMoreFastUnitsThanTheWaveCovers() {
+    assertThat(russianPurchase("false", "Germany", 40, 60)).isEqualTo(Map.of("armour", 10L));
+
+    final Map<String, Long> bought = russianPurchaseWithTheQueue("Germany", 40, 60);
+
+    final long fast = bought.getOrDefault("armour", 0L) + bought.getOrDefault("fighter", 0L);
+    final long slow = bought.getOrDefault("infantry", 0L) + bought.getOrDefault("artillery", 0L);
+    assertThat(fast + slow).isEqualTo(10);
+    assertThat(fast).isBetween(1L, slow + 2);
+  }
+
+  @Test
+  void theQueueRuleIsOffWithoutItsFlagAndForStockHard() {
+    assertThat(new ProData(true).isQueueBuy()).isFalse();
+    System.setProperty("triplea.ai.queueBuy", "true");
+    try {
+      assertThat(new ProData(true).isQueueBuy()).isTrue();
+      assertThat(new ProData(false).isQueueBuy()).isFalse();
+    } finally {
+      System.clearProperty("triplea.ai.queueBuy");
+    }
+  }
+
+  private static Map<String, Long> russianPurchaseWithTheQueue(
+      final String from, final int germanInfantry, final int russianPus) {
+    return russianPurchase("true", from, germanInfantry, russianPus);
+  }
+
   private static Map<String, Long> russianPurchaseAgainstGermanInfantry(
       final String from, final int germanInfantry) {
+    return russianPurchase("false", from, germanInfantry, 30);
+  }
+
+  /// Runs with -Dtriplea.ai.queueBuy={@code queueBuy}.
+  private static Map<String, Long> russianPurchase(
+      final String queueBuy, final String from, final int germanInfantry, final int russianPus) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     final GamePlayer russians = russians(ww2v3);
     final GamePlayer germans = germans(ww2v3);
@@ -246,12 +293,19 @@ public class ProPurchaseAiTest {
     addTo(russia, factory(ww2v3).create(1, russians));
     addTo(russia, infantry(ww2v3).create(2, russians));
     addTo(territory(from, ww2v3), infantry(ww2v3).create(germanInfantry, germans));
+    setPus(russians, russianPus);
     final IDelegateBridge bridge = newDelegateBridge(russians);
     advanceToStep(bridge, "russianPurchase");
     final PurchaseDelegate purchase = (PurchaseDelegate) ww2v3.getDelegate("purchase");
     purchase.setDelegateBridgeAndPlayer(bridge);
     ClientSetting.setPreferences(new MemoryPreferences());
-    final ProAi beta = new ProAi("Test Name", "Test Player Label", true);
+    System.setProperty("triplea.ai.queueBuy", queueBuy);
+    final ProAi beta;
+    try {
+      beta = new ProAi("Test Name", "Test Player Label", true);
+    } finally {
+      System.clearProperty("triplea.ai.queueBuy");
+    }
     beta.prepareData(ww2v3);
     beta.getProData().initializeSimulation(beta, ww2v3, russians);
 
