@@ -189,6 +189,10 @@ public class ProCombatMoveAi {
       attackWithoutLandingIn(exposedLandings, attackOptions, alreadyMovedUnits);
     }
 
+    if (proData.isBeta()) {
+      planStrikesThatCarriersFollow(attackOptions);
+    }
+
     // Fight some attacks I can't hold for a round or two, then retreat
     final Map<String, Integer> strafeRetreats = proData.isBeta() ? planStrafes() : Map.of();
 
@@ -1499,6 +1503,18 @@ public class ProCombatMoveAi {
         : Math.max(0, calc.calculateBattleResults(proData, enemyAttack, fleet).getTuvSwing());
   }
 
+  private double findEnemyGain(
+      final Territory zone, final Collection<Unit> attackers, final List<Unit> fleet) {
+    return Math.max(
+        0, calc.calculateBattleResults(proData, zone, attackers, fleet, List.of()).getTuvSwing());
+  }
+
+  private static Set<Unit> findAttackers(final ProTerritory enemyAttack) {
+    final Set<Unit> attackers = new HashSet<>(enemyAttack.getMaxUnits());
+    attackers.addAll(enemyAttack.getMaxAmphibUnits());
+    return attackers;
+  }
+
   /**
    * Leaves planes out that can't land safely, and ships that the enemy would sink after the battle,
    * if the attack is better without them or with idle units in their place.
@@ -1520,6 +1536,285 @@ public class ProCombatMoveAi {
     return CollectionUtils.getMatches(
         territoryManager.getAttackOptions().getTerritoryMap().values(),
         other -> !other.equals(attack) && !Collections.disjoint(other.getUnits(), attackers));
+  }
+
+  /**
+   * An attack at sea by {@code planes}. The {@code onDeck} ones have no other place to land than
+   * the carriers in {@code fleet}, which wait in {@code zone} or sail there in the noncombat move.
+   */
+  private record Strike(
+      ProTerritory attack,
+      List<Unit> planes,
+      Set<Unit> onDeck,
+      Territory zone,
+      List<Unit> fleet,
+      double worth) {}
+
+  /**
+   * Adds the attacks at sea that need carriers to catch their planes, or puts them in the place of
+   * worse ones. All other planning only counts on planes that can land without that.
+   */
+  private void planStrikesThatCarriersFollow(final List<ProTerritory> attackOptions) {
+    final Map<Unit, Set<Territory>> shipMoves = territoryManager.findNonCombatShipMoves();
+    final Set<Unit> promised = new HashSet<>();
+    while (shipMoves.keySet().stream().anyMatch(Matches.unitIsCarrier())) {
+      final Optional<Strike> best =
+          data.getMap().getTerritories().stream()
+              .filter(t -> t.isWater() && t.anyUnitsMatch(Matches.enemyUnit(player)))
+              .map(t -> findBestStrike(t, shipMoves, promised))
+              .flatMap(Optional::stream)
+              .max(Comparator.comparingDouble(Strike::worth));
+      if (best.isEmpty()) {
+        return;
+      }
+      final Strike strike = best.get();
+      ProLogger.debug("Strike that carriers follow: " + strike);
+      final ProTerritory attack = strike.attack();
+      for (final ProTerritory other : findAttacksSharingUnits(attack, strike.planes())) {
+        other.getUnits().removeAll(strike.planes());
+        other.setBattleResult(null);
+      }
+      setAttackers(attack, strike.planes());
+      attack.setCanHold(false);
+      territoryManager.getAttackOptions().getTerritoryMap().put(attack.getTerritory(), attack);
+      if (!attackOptions.contains(attack)) {
+        attackOptions.add(attack);
+      }
+      promised.addAll(strike.planes());
+      promised.addAll(strike.fleet());
+      shipMoves.keySet().removeAll(strike.fleet());
+    }
+  }
+
+  private Optional<Strike> findBestStrike(
+      final Territory t, final Map<Unit, Set<Territory>> shipMoves, final Set<Unit> promised) {
+    final Map<Territory, ProTerritory> attackMap =
+        territoryManager.getAttackOptions().getTerritoryMap();
+    final ProTerritory attack =
+        attackMap.containsKey(t) ? attackMap.get(t) : territoryManager.newAttackOption(t);
+    if (attack.isStrafing()
+        || attack.getUnits().stream().anyMatch(promised::contains)
+        || (attack.getUnits().stream().anyMatch(Matches.unitIsSea()) && !canSpareShips(attack))) {
+      return Optional.empty();
+    }
+    final List<Unit> planesWithLand = new ArrayList<>();
+    final Map<Unit, Set<Territory>> zonesByPlane = new LinkedHashMap<>();
+    for (final Unit plane : findPlanesForStrike(attack, promised)) {
+      if (planeLandings.hasLandInReach(plane, t)) {
+        planesWithLand.add(plane);
+      } else {
+        zonesByPlane.put(plane, planeLandings.findZonesInReach(plane, t));
+      }
+    }
+    final Map<Unit, Set<Territory>> moves = findMovesOfIdleFleets(attack, shipMoves, promised);
+    moves.keySet().removeAll(planesWithLand);
+    final Set<Territory> fleetHomes = new HashSet<>();
+    final Set<Territory> zones = new HashSet<>();
+    moves.forEach(
+        (unit, destinations) -> {
+          if (Matches.unitIsCarrier().test(unit)) {
+            fleetHomes.add(proData.getUnitTerritory(unit));
+            zones.addAll(destinations);
+          }
+        });
+    zones.retainAll(
+        zonesByPlane.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+    // shortcut: all planes land in one zone, split them if carriers often stand far apart
+    final List<Strike> strikes = new ArrayList<>();
+    for (final Territory zone : zones) {
+      final List<Unit> onDeck =
+          CollectionUtils.getMatches(
+              zonesByPlane.keySet(), plane -> zonesByPlane.get(plane).contains(zone));
+      // A carrier's own planes come first: idle ones would keep their decks
+      onDeck.sort(
+          Comparator.comparing(plane -> !fleetHomes.contains(proData.getUnitTerritory(plane))));
+      List<Unit> fleet = ProFollowingCarriers.find(zone, onDeck, moves, proData);
+      while (fleet.isEmpty() && !onDeck.isEmpty()) {
+        onDeck.removeLast();
+        fleet = ProFollowingCarriers.find(zone, onDeck, moves, proData);
+      }
+      final List<Unit> planes = with(planesWithLand, onDeck);
+      if (!onDeck.isEmpty()
+          && simulateAttack(attack, planes).getWinPercentage() >= proData.getMinWinPercentage()) {
+        strikes.add(new Strike(attack, planes, Set.copyOf(onDeck), zone, fleet, 0));
+      }
+    }
+    if (strikes.isEmpty()) {
+      return Optional.empty();
+    }
+    final Set<Territory> attacked = attackedTerritories();
+    attacked.add(t);
+    final ProTerritoryManager manager = new ProTerritoryManager(calc, proData);
+    manager.populateEnemyAttackOptions(
+        attacked, strikes.stream().map(Strike::zone).collect(Collectors.toSet()));
+    final double minWorth = MIN_PLANE_GAIN + Math.max(0, findWorthWithoutRelief(attack));
+    return strikes.stream()
+        .map(strike -> leaveOutPlanes(strike, manager.getEnemyAttackOptions()))
+        .peek(strike -> ProLogger.trace("Strike that carriers can follow: " + strike))
+        .filter(strike -> strike.worth() >= minWorth)
+        .max(Comparator.comparingDouble(Strike::worth));
+  }
+
+  private double findWorthWithoutRelief(final ProTerritory attack) {
+    if (attack.getUnits().isEmpty()) {
+      return 0;
+    }
+    final PricedAttack priced = priceAttack(attack, attack.getUnits(), true);
+    return priced.worth() - findExpectedThreatRelief(attack.getTerritory(), priced.result());
+  }
+
+  /** Leaves out planes while the strike is worth more without them. */
+  private Strike leaveOutPlanes(final Strike strike, final ProOtherMoveOptions enemyAttackOptions) {
+    final ProTerritory enemyAttack = enemyAttackOptions.getMax(strike.zone());
+    Strike best = price(strike, strike.planes(), enemyAttack);
+    while (true) {
+      final Strike current = best;
+      final Optional<Strike> better =
+          oneOfEachTypeAndPlace(current.planes()).stream()
+              .map(
+                  plane -> {
+                    final List<Unit> planes = new ArrayList<>(current.planes());
+                    planes.remove(plane);
+                    return price(current, planes, enemyAttack);
+                  })
+              .max(Comparator.comparingDouble(Strike::worth))
+              .filter(option -> option.worth() > current.worth());
+      if (better.isEmpty()) {
+        return current;
+      }
+      best = better.get();
+    }
+  }
+
+  private Strike price(
+      final Strike strike, final List<Unit> planes, final @Nullable ProTerritory enemyAttack) {
+    final ProTerritory attack = strike.attack();
+    final ProBattleResult result = simulateAttack(attack, planes);
+    double worth = Double.NEGATIVE_INFINITY;
+    if (result.getWinPercentage() >= proData.getMinWinPercentage()
+        && !Collections.disjoint(planes, strike.onDeck())) {
+      final Set<Unit> enemies = enemyAttack == null ? new HashSet<>() : findAttackers(enemyAttack);
+      enemies.addAll(findSurvivorsThatReach(strike.zone(), attack.getTerritory(), result));
+      worth =
+          result.getTuvSwing()
+              - findLossElsewhere(attack, planes)
+              - Math.min(
+                  findLossAfter(strike, planes, result, enemies, false),
+                  findLossAfter(strike, planes, result, enemies, true));
+    }
+    return new Strike(attack, planes, strike.onDeck(), strike.zone(), strike.fleet(), worth);
+  }
+
+  /**
+   * What the enemy's turn costs the planes that survive a strike and the ships that catch them.
+   *
+   * @param fillDecks Whether planes that could land elsewhere take the decks of the planes lost.
+   */
+  private double findLossAfter(
+      final Strike strike,
+      final List<Unit> planes,
+      final ProBattleResult result,
+      final Set<Unit> enemies,
+      final boolean fillDecks) {
+    final Territory battle = strike.attack().getTerritory();
+    final List<Unit> elsewhere = new ArrayList<>(result.getAverageAttackersRemaining());
+    final List<Unit> aboard = CollectionUtils.getMatches(elsewhere, strike.onDeck()::contains);
+    if (fillDecks) {
+      elsewhere.stream()
+          .filter(plane -> !strike.onDeck().contains(plane))
+          .filter(plane -> planeLandings.findZonesInReach(plane, battle).contains(strike.zone()))
+          .limit(strike.onDeck().size() - aboard.size())
+          .forEach(aboard::add);
+    }
+    elsewhere.removeAll(aboard);
+    final Set<Unit> moved = findMovedUnits(strike.attack(), planes);
+    moved.addAll(strike.fleet());
+    final List<Unit> inZone =
+        with(strike.zone().getMatches(ProMatches.unitIsAlliedNotOwned(player)), strike.fleet());
+    inZone.addAll(aboard);
+    return planeLandings.findLoss(elsewhere, battle, moved)
+        + findEnemyGain(strike.zone(), enemies, inZone);
+  }
+
+  /** The defenders that a battle leaves in {@code from} (eg: submarines, if only planes attack). */
+  private List<Unit> findSurvivorsThatReach(
+      final Territory zone, final Territory from, final ProBattleResult result) {
+    final int distance = data.getMap().getDistance(from, zone, Matches.territoryIsWater());
+    return CollectionUtils.getMatches(
+        result.getAverageDefendersRemaining(),
+        unit -> distance >= 0 && unit.getMaxMovementAllowed() >= distance);
+  }
+
+  /** My planes that reach {@code attack} and that no other attack needs. */
+  private List<Unit> findPlanesForStrike(final ProTerritory attack, final Set<Unit> promised) {
+    final List<ProTerritory> others =
+        CollectionUtils.getMatches(
+            territoryManager.getAttackOptions().getTerritoryMap().values(),
+            other -> !other.equals(attack));
+    final Set<Unit> used = findAttackingUnits(others);
+    final List<Unit> planes = new ArrayList<>();
+    for (final Territory from : proData.getMyUnitTerritories()) {
+      final int distance =
+          data.getMap()
+              .getDistanceIgnoreEndForCondition(
+                  from,
+                  attack.getTerritory(),
+                  ProMatches.territoryCanMoveAirUnitsAndNoAa(data, player, true));
+      if (distance < 0) {
+        continue;
+      }
+      for (final Unit plane :
+          from.getMatches(ProMatches.unitCanBeMovedAndIsOwnedAir(player, true))) {
+        if (plane.getMovementLeft().intValue() >= distance
+            && !promised.contains(plane)
+            && !Matches.unitIsAirTransport().test(plane)
+            && (!used.contains(plane)
+                || others.stream()
+                    .anyMatch(
+                        other ->
+                            other.getUnits().contains(plane)
+                                && !other.isStrafing()
+                                && winsWithout(other, with(planes, List.of(plane)))))) {
+          planes.add(plane);
+        }
+      }
+    }
+    return planes;
+  }
+
+  /** Where the units that can follow {@code attack} can go in the noncombat move. */
+  private Map<Unit, Set<Territory>> findMovesOfIdleFleets(
+      final ProTerritory attack,
+      final Map<Unit, Set<Territory>> shipMoves,
+      final Set<Unit> promised) {
+    final Map<Unit, Set<Territory>> moves = new HashMap<>(shipMoves);
+    for (final Unit carrier : shipMoves.keySet()) {
+      if (Matches.unitIsCarrier().test(carrier)) {
+        final Territory home = proData.getUnitTerritory(carrier);
+        for (final Unit plane :
+            home.getMatches(Matches.unitIsOwnedBy(player).and(Matches.unitCanLandOnCarrier()))) {
+          moves.computeIfAbsent(
+              plane,
+              key -> {
+                final Set<Territory> destinations =
+                    new HashSet<>(
+                        data.getMap()
+                            .getNeighbors(
+                                home,
+                                plane.getMovementLeft().intValue(),
+                                ProMatches.territoryCanMoveAirUnitsAndNoAa(data, player, false)));
+                destinations.add(home);
+                return destinations;
+              });
+        }
+      }
+    }
+    final Set<Unit> attacking =
+        findAttackingUnits(territoryManager.getAttackOptions().getTerritoryMap().values());
+    attack.getUnits().forEach(attacking::remove);
+    moves.keySet().removeAll(attacking);
+    moves.keySet().removeAll(promised);
+    return moves;
   }
 
   /** Whether an attack's ships are only there to win the battle, and the enemy can reach them. */
@@ -1660,6 +1955,17 @@ public class ProCombatMoveAi {
     return byType.values();
   }
 
+  private Collection<Unit> oneOfEachTypeAndPlace(final Collection<Unit> units) {
+    return units.stream()
+        .collect(
+            Collectors.toMap(
+                unit -> List.of(unit.getType(), proData.getUnitTerritory(unit)),
+                Function.identity(),
+                (first, second) -> first,
+                LinkedHashMap::new))
+        .values();
+  }
+
   /** The planes that can attack {@code target} and that no attack uses. */
   private List<Unit> findIdlePlanes(final Territory target, final List<Unit> attackers) {
     final ProMyMoveOptions attackOptions = territoryManager.getAttackOptions();
@@ -1720,14 +2026,7 @@ public class ProCombatMoveAi {
                         && Matches.unitIsSea().test(unit)
                         && !proData.getUnitTerritory(unit).equals(t));
     final Collection<Unit> leftOut =
-        CollectionUtils.getMatches(attackers, canBeLeftOut).stream()
-            .collect(
-                Collectors.toMap(
-                    unit -> List.of(unit.getType(), proData.getUnitTerritory(unit)),
-                    Function.identity(),
-                    (first, second) -> first,
-                    LinkedHashMap::new))
-            .values();
+        oneOfEachTypeAndPlace(CollectionUtils.getMatches(attackers, canBeLeftOut));
     final List<List<Unit>> options = new ArrayList<>();
     for (final Unit unit : leftOut) {
       final List<Unit> without = new ArrayList<>(attackers);

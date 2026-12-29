@@ -130,6 +130,15 @@ class ProPlaneLandings {
         && (home.equals(battle) || findTerritoriesInReach(plane, battle).contains(home));
   }
 
+  /** The zones where {@code plane} could still land on a carrier after {@code battle}. */
+  Set<Territory> findZonesInReach(final Unit plane, final Territory battle) {
+    return Matches.unitCanLandOnCarrier().test(plane)
+        ? new HashSet<>(
+            CollectionUtils.getMatches(
+                findTerritoriesInReach(plane, battle), Matches.territoryIsWater()))
+        : Set.of();
+  }
+
   boolean hasLandInReach(final Unit plane, final Territory battle) {
     return !findPlaces(plane, battle).isEmpty();
   }
