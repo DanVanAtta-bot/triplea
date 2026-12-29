@@ -32,6 +32,7 @@ import games.strategy.engine.data.Route;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
 import games.strategy.triplea.ai.pro.data.ProTerritory;
+import games.strategy.triplea.attachments.TerritoryAttachment;
 import games.strategy.triplea.delegate.Matches;
 import games.strategy.triplea.delegate.remote.IMoveDelegate;
 import games.strategy.triplea.settings.ClientSetting;
@@ -114,6 +115,22 @@ class ProNonCombatMoveAiTest {
     moveNonCombat(germans(gameData));
 
     assertThat(findUnitsLeftInGermany()).hasSizeGreaterThan(garrison);
+  }
+
+  @Test
+  void aTankThreatensTheEnemyLandThatItCanReachAndNoneFromFarBehindTheFront() {
+    final GamePlayer germans = germans(gameData);
+    final Unit tank = armour(gameData).create(1, germans).get(0);
+    final Territory karelia = territory("Karelia S.S.R.", gameData);
+
+    assertThat(
+            ProNonCombatMoveAi.findThreats(
+                gameData, germans, tank, territory("Eastern Europe", gameData)))
+        .containsEntry(karelia, 0.5 * TerritoryAttachment.getProduction(karelia));
+    assertThat(
+            ProNonCombatMoveAi.findThreats(
+                gameData, germans, tank, territory("Western Europe", gameData)))
+        .isEmpty();
   }
 
   @Test
