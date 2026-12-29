@@ -235,20 +235,19 @@ public class ProPurchaseAiTest {
         .containsExactlyEntriesOf(Map.of("infantry", 10L));
   }
 
-  /// Russia has 60 PUs for 10 slots and no German unit is near, so the PUs left after 10 infantry
-  /// upgrade them: to armour, without the queue. Next to the border, what is bought arrives
-  /// together, so with the queue each armour or fighter needs one of the 2 infantry that stand
-  /// there or a slow unit bought with it.
+  /// Russia has 60 PUs for 10 slots and no German unit is near, so the PUs left after 10 slow
+  /// units upgrade them: all to armour, without the queue. Next to the border, what is bought
+  /// arrives together, so with the queue each armour needs one of the 2 infantry that stand there
+  /// or a slow unit bought with it.
   @Test
-  void betaWithTheQueueBuysNoMoreFastUnitsThanTheWaveCovers() {
+  void betaWithTheQueueBuysNoMoreArmourThanTheWaveCovers() {
     assertThat(russianPurchase("false", "Germany", 40, 60)).isEqualTo(Map.of("armour", 10L));
 
     final Map<String, Long> bought = russianPurchaseWithTheQueue("Germany", 40, 60);
 
-    final long fast = bought.getOrDefault("armour", 0L) + bought.getOrDefault("fighter", 0L);
     final long slow = bought.getOrDefault("infantry", 0L) + bought.getOrDefault("artillery", 0L);
-    assertThat(fast + slow).isEqualTo(10);
-    assertThat(fast).isBetween(1L, slow + 2);
+    assertThat(bought.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(10);
+    assertThat(bought.get("armour")).isBetween(1L, slow + 2);
   }
 
   @Test

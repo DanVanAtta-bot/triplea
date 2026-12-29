@@ -24,10 +24,10 @@ import org.triplea.java.collections.CollectionUtils;
 
 /**
  * The front of a factory as a queue: the nearest enemy land, {@code distance} territories away, and
- * the land units already on the board that can be there on the turn a fast unit bought now arrives,
- * {@code fastTurns} from now. A purchase adds to the wave of that turn (fast units) or to a later
- * one (slow units). The purchase is planned on the board after this turn's moves, so those units
- * walk only in the turns after it.
+ * the land units already on the board that can stand next to it on the turn a fast unit bought now
+ * gets there, {@code fastTurns} from now: the forward stack and what joins it in time. A purchase
+ * adds to the wave of that turn or to a later one. The purchase is planned on the board after this
+ * turn's moves, so those units walk only in the turns after it.
  *
  * @param slowMove the movement of the slowest land unit on sale; faster ones are fast
  * @param slow my slow units of that wave: the cover of its fast units
@@ -36,7 +36,6 @@ import org.triplea.java.collections.CollectionUtils;
  *     earns more than we do
  */
 record ProPurchaseQueue(
-    GamePlayer player,
     int distance,
     int fastTurns,
     int slowMove,
@@ -74,8 +73,8 @@ record ProPurchaseQueue(
       if (targets.isEmpty()) {
         continue;
       }
-      final int fastTurns = turnsToWalk(distance, fastMove);
-      final List<Unit> wave = arriving(map, player, targets, fastTurns, fastMove);
+      final int fastTurns = turnsToWalk(distance - 1, fastMove);
+      final List<Unit> wave = arriving(map, player, targets, fastTurns, fastMove, 1);
       final List<Unit> mine = CollectionUtils.getMatches(wave, Matches.unitIsOwnedBy(player));
       final List<Unit> enemies = CollectionUtils.getMatches(wave, Matches.enemyUnit(player));
       final boolean enemyIsStronger =
@@ -87,7 +86,6 @@ record ProPurchaseQueue(
       final Predicate<Unit> isSlow = u -> movement(u) <= slowMove;
       return Optional.of(
           new ProPurchaseQueue(
-              player,
               distance,
               fastTurns,
               slowMove,
@@ -102,20 +100,25 @@ record ProPurchaseQueue(
   }
 
   /**
-   * How many more fast units the wave covers once {@code bought} is placed at the factory: each
-   * needs a slow unit of its own. Slow units bought now count when they arrive in the same turn.
+   * How many more fast land units the wave covers once {@code bought} is placed at the factory:
+   * each needs a slow unit of its own. Slow units bought now count when they arrive in the same
+   * turn.
    */
   int fastRoom(final Collection<Unit> bought) {
-    final boolean boughtSlowArrives = distance <= slowMove * fastTurns;
+    final boolean boughtSlowArrives = distance - 1 <= slowMove * fastTurns;
+    final Predicate<Unit> isSlow = u -> movement(u) <= slowMove;
     return slow.size()
-        + (boughtSlowArrives ? CollectionUtils.countMatches(bought, this::isSlowLand) : 0)
+        + (boughtSlowArrives
+            ? CollectionUtils.countMatches(bought, isSlow.and(ProPurchaseQueue::isLandCombatUnit))
+            : 0)
         - fast.size()
-        - CollectionUtils.countMatches(bought, this::isFast);
+        - CollectionUtils.countMatches(
+            bought, isSlow.negate().and(ProPurchaseQueue::isLandCombatUnit));
   }
 
   /**
-   * Whether one {@code current} unit of {@code bought} may become an {@code upgrade}: a fast unit
-   * must leave the wave covered, and an attack-support unit must have a unit to support.
+   * Whether one {@code current} unit of {@code bought} may become an {@code upgrade}: not if that
+   * leaves a fast land unit of the wave without cover, or takes more of it away.
    */
   boolean allowsUpgrade(
       final Collection<Unit> bought,
@@ -126,53 +129,38 @@ record ProPurchaseQueue(
         CollectionUtils.getNMatches(
             bought, current.getQuantity(), Matches.unitIsOfType(current.getUnitType())));
     after.addAll(upgrade.createTempUnits());
-    if (isFast(upgrade)) {
-      return fastRoom(after) >= 0;
-    }
-    final List<Unit> slowAfter = new ArrayList<>(slow);
-    slowAfter.addAll(CollectionUtils.getMatches(after, this::isSlowLand));
-    final int support = CollectionUtils.countMatches(slowAfter, this::isAttackSupport);
-    return !isAttackSupport(upgrade.createTempUnits().getFirst())
-        || support <= slowAfter.size() - support;
+    return fastRoom(after) >= Math.min(0, fastRoom(bought));
   }
 
-  /** Whether {@code option} is a fast land unit or a plane: what needs cover at the front. */
+  /** Whether {@code option} is a land unit faster than the slowest: what needs cover. */
   boolean isFast(final ProPurchaseOption option) {
-    return option.isAir() || option.getMovement() > slowMove;
-  }
-
-  private boolean isFast(final Unit unit) {
-    return Matches.unitIsAir().test(unit) || (isLandCombatUnit(unit) && movement(unit) > slowMove);
-  }
-
-  private boolean isSlowLand(final Unit unit) {
-    return isLandCombatUnit(unit) && movement(unit) <= slowMove;
-  }
-
-  private boolean isAttackSupport(final Unit unit) {
-    return !ProPurchaseAi.attackSupportRules(unit.getType(), player).isEmpty();
+    return !option.isAir() && option.getMovement() > slowMove;
   }
 
   /**
-   * The land units of any player that stand on {@code targets} or can walk there within {@code
-   * turns} turns, each by its own movement, {@code maxMove} at most.
+   * The land units of any player that stand on {@code targets} or can walk to within {@code
+   * stopShort} territories of them in {@code turns} turns, each by its own movement, {@code
+   * maxMove} at most.
    */
   static List<Unit> arriving(
       final GameMap map,
       final GamePlayer player,
       final Set<Territory> targets,
       final int turns,
-      final int maxMove) {
+      final int maxMove,
+      final int stopShort) {
     final List<Unit> units = new ArrayList<>();
     final Set<Territory> seen = new HashSet<>();
-    for (int walked = 0; walked <= maxMove * turns; walked++) {
+    for (int walked = 0; walked <= maxMove * turns + stopShort; walked++) {
       final int steps = walked;
       for (final Territory t :
           walked == 0 ? targets : map.getNeighbors(targets, walked, canWalk(player))) {
         if (seen.add(t)) {
           units.addAll(
               t.getMatches(
-                  u -> isLandCombatUnit(u) && Math.min(movement(u), maxMove) * turns >= steps));
+                  u ->
+                      isLandCombatUnit(u)
+                          && Math.min(movement(u), maxMove) * turns + stopShort >= steps));
         }
       }
     }

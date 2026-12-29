@@ -37,56 +37,44 @@ class ProPurchaseQueueTest {
     }
   }
 
-  /// Armour bought in Germany attacks East Poland next turn. The units in Poland can join it;
-  /// the infantry in Germany and any bought now are a turn late.
+  /// Armour bought in Germany stands in Poland, next to the enemy, a turn later. So do the units
+  /// in Germany and the infantry bought with it; the infantry in France is a turn late.
   @Test
-  void aWaveIsWhatReachesTheEnemyTogetherWithFastUnitsBoughtNow() {
+  void aWaveIsWhatStandsNextToTheEnemyTogetherWithFastUnitsBoughtNow() {
     addTo(territory("Poland", ww2v3), infantry(ww2v3).create(3, germans));
     addTo(territory("Poland", ww2v3), artillery(ww2v3).create(1, germans));
-    addTo(territory("Germany", ww2v3), infantry(ww2v3).create(5, germans));
+    addTo(territory("Germany", ww2v3), infantry(ww2v3).create(2, germans));
     addTo(territory("Germany", ww2v3), armour(ww2v3).create(2, germans));
+    addTo(territory("France", ww2v3), infantry(ww2v3).create(5, germans));
 
     final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
 
     assertThat(queue.distance()).isEqualTo(2);
     assertThat(queue.fastTurns()).isEqualTo(1);
-    assertThat(queue.slow()).hasSize(4);
+    assertThat(queue.slow()).hasSize(6);
     assertThat(queue.fast()).hasSize(2);
-    assertThat(queue.fastRoom(List.of())).isEqualTo(2);
-    assertThat(queue.fastRoom(infantry(ww2v3).create(3, germans))).isEqualTo(2);
-    assertThat(queue.fastRoom(armour(ww2v3).create(2, germans))).isZero();
+    assertThat(queue.fastRoom(List.of())).isEqualTo(4);
+    assertThat(queue.fastRoom(infantry(ww2v3).create(3, germans))).isEqualTo(7);
+    assertThat(queue.fastRoom(armour(ww2v3).create(2, germans))).isEqualTo(2);
   }
 
-  /// Four slow units in Poland cover the two armour in Germany and two more.
+  /// The infantry in Poland covers one of the two armour in Germany, and two of the infantry
+  /// bought the other and one armour more. The third is free to become a fighter or artillery.
   @Test
-  void anUpgradeToAFastUnitNeedsASlowUnitOfTheWaveToCoverIt() {
-    addTo(territory("Poland", ww2v3), infantry(ww2v3).create(4, germans));
+  void anUpgradeToAFastLandUnitNeedsASlowUnitOfTheWaveToCoverIt() {
+    addTo(territory("Poland", ww2v3), infantry(ww2v3).create(1, germans));
     addTo(territory("Germany", ww2v3), armour(ww2v3).create(2, germans));
     final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
     final List<Unit> bought = new ArrayList<>(infantry(ww2v3).create(3, germans));
 
     assertThat(queue.allowsUpgrade(bought, option("infantry"), option("armour"))).isTrue();
-    bought.addAll(armour(ww2v3).create(1, germans));
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("armour"))).isTrue();
     assertThat(queue.allowsUpgrade(bought, option("infantry"), option("fighter"))).isTrue();
+    bought.removeFirst();
     bought.addAll(armour(ww2v3).create(1, germans));
     assertThat(queue.allowsUpgrade(bought, option("infantry"), option("armour"))).isFalse();
     assertThat(queue.allowsUpgrade(bought, option("infantry"), option("fighter"))).isFalse();
-  }
-
-  /// Poland's two infantry and the one left of those bought are three for three artillery; a
-  /// fourth artillery would have no infantry to support.
-  @Test
-  void anUpgradeToArtilleryNeedsAnInfantryToSupport() {
-    addTo(territory("Poland", ww2v3), infantry(ww2v3).create(2, germans));
-    final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
-    final List<Unit> bought = new ArrayList<>(infantry(ww2v3).create(2, germans));
-    bought.addAll(artillery(ww2v3).create(2, germans));
-
     assertThat(queue.allowsUpgrade(bought, option("infantry"), option("artillery"))).isTrue();
-    bought.removeFirst();
-    bought.addAll(artillery(ww2v3).create(1, germans));
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("artillery"))).isFalse();
+    assertThat(queue.allowsUpgrade(bought, option("armour"), option("fighter"))).isTrue();
   }
 
   /// From Poland the enemy is one step away, so infantry bought there arrives with the armour.

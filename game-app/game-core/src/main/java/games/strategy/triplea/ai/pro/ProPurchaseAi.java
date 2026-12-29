@@ -79,9 +79,6 @@ class ProPurchaseAi {
   private static final int TRADE_FIGHTERS = 1;
   // Units an attack-support unit must be left to accompany, so that stacks stay mostly fodder.
   private static final int MIN_SUPPORTED_STACK = 4;
-  // Share of fodder among the land units bought for a front that can wait for slow units: about 4
-  // infantry to 3 artillery, the most attack per PU.
-  private static final int QUEUE_FODDER_PERCENT = 60;
 
   // A new factory must serve an army that takes the full ones at least this many turns to replace.
   private static final int TURNS_TO_REPLACE_AN_ARMY = 2;
@@ -94,6 +91,8 @@ class ProPurchaseAi {
   private ProResourceTracker resourceTracker;
   private ProTerritoryManager territoryManager;
   private final ProCaptureChainUtils.Cache chains = new ProCaptureChainUtils.Cache();
+  // Factories whose fast units decide a battle this turn: they keep every one of them.
+  private final Set<Territory> fastUnitsDecideAt = new HashSet<>();
   private boolean isBid = false;
 
   ProPurchaseAi(final AbstractProAi ai) {
@@ -631,6 +630,7 @@ class ProPurchaseAi {
     final int startingPus = resourceTracker.getRemainingPUs(data);
     territoryManager = new ProTerritoryManager(calc, proData);
     chains.clear();
+    fastUnitsDecideAt.clear();
     isBid = false;
     final ProPurchaseOptionMap purchaseOptions = proData.getPurchaseOptions();
 
@@ -1748,12 +1748,12 @@ class ProPurchaseAi {
           queue.isPresent()
               && fastUnitsDecide(
                   t, queue.get(), landAttackOptions, placeTerritory, remainingUnitProduction);
-      // A front that can't be won gets hit points only, any other the slow units with the most
-      // attack per PU.
+      if (fastUnitsDecide) {
+        fastUnitsDecideAt.add(t);
+      }
+      // A front that can't be won gets hit points only
       final int fodderPercent =
-          queue.isEmpty()
-              ? 80 - enemyDistance * 5
-              : queue.get().cantBeWon() ? 100 : QUEUE_FODDER_PERCENT;
+          queue.filter(ProPurchaseQueue::cantBeWon).isPresent() ? 100 : 80 - enemyDistance * 5;
       ProLogger.debug(t + ", enemyDistance=" + enemyDistance + ", fodderPercent=" + fodderPercent);
       final Set<Territory> neighbors =
           data.getMap().getNeighbors(t, 2, ProMatches.territoryCanMoveLandUnits(player, false));
@@ -1798,15 +1798,15 @@ class ProPurchaseAi {
         removeInvalidPurchaseOptions(
             landDefenseOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
         if (queue.isPresent()) {
-          // Fast units only where they decide a battle, and as many as the wave covers
+          // Fast units only while the wave covers them, and first where they decide a battle
           final List<Unit> bought = findBoughtUnits(placeTerritory.getPlaceUnits());
           bought.addAll(unitsToPlace);
-          if (fastUnitsDecide && queue.get().fastRoom(bought) >= 1) {
-            selectFodderUnit = false;
-          } else {
+          if (queue.get().fastRoom(bought) < 1) {
             landFodderOptions.removeIf(queue.get()::isFast);
             landAttackOptions.removeIf(queue.get()::isFast);
             landDefenseOptions.removeIf(queue.get()::isFast);
+          } else if (fastUnitsDecide) {
+            selectFodderUnit = false;
           }
           if (queue.get().cantBeWon()) {
             landFodderOptions.retainAll(mostHitPointsPerPu(landFodderOptions).stream().toList());
@@ -3289,7 +3289,8 @@ class ProPurchaseAi {
       final List<ProPurchaseOption> options,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
     final Territory t = place.getTerritory();
-    if (findQueue(t, options).filter(ProPurchaseQueue::cantBeWon).isPresent()) {
+    if (fastUnitsDecideAt.contains(t)
+        || findQueue(t, options).filter(ProPurchaseQueue::cantBeWon).isPresent()) {
       return Optional.empty();
     }
     final List<Unit> stack =
@@ -3385,7 +3386,7 @@ class ProPurchaseAi {
     return attackGain > 0 || (attackGain == 0 && support.getCost() < replaced * current.getCost());
   }
 
-  static List<UnitSupportAttachment> attackSupportRules(
+  private static List<UnitSupportAttachment> attackSupportRules(
       final UnitType unitType, final GamePlayer player) {
     return UnitSupportAttachment.get(unitType).stream()
         .filter(rule -> rule.getOffence() && rule.getAllied() && rule.getBonus() > 0)
@@ -3423,13 +3424,14 @@ class ProPurchaseAi {
         q ->
             ProLogger.debug(
                 String.format(
-                    "%s queue: enemy at %d, fast units there in %d turns with %s and %s,"
-                        + " cantBeWon=%s",
+                    "%s queue: enemy at %d, fast units next to it in %d turns with %s and %s,"
+                        + " room for %d more, cantBeWon=%s",
                     t.getName(),
                     q.distance(),
                     q.fastTurns(),
                     summarizeUnits(q.slow()),
                     summarizeUnits(q.fast()),
+                    q.fastRoom(List.of()),
                     q.cantBeWon())));
     return queue;
   }
@@ -3446,7 +3448,7 @@ class ProPurchaseAi {
       final int slots) {
     final Optional<ProPurchaseOption> fast =
         landOptions.stream()
-            .filter(o -> !o.isAir() && queue.isFast(o) && o.getQuantity() == 1 && o.getCost() > 0)
+            .filter(o -> queue.isFast(o) && o.getQuantity() == 1 && o.getCost() > 0)
             .max(Comparator.comparingDouble(o -> o.getAttack() / o.getCost()));
     if (queue.cantBeWon() || fast.isEmpty()) {
       return false;
@@ -3473,7 +3475,7 @@ class ProPurchaseAi {
       }
       final List<Unit> attackers =
           CollectionUtils.getMatches(
-              ProPurchaseQueue.arriving(map, player, Set.of(prize), turns, fastMove),
+              ProPurchaseQueue.arriving(map, player, Set.of(prize), turns, fastMove, 0),
               Matches.unitIsOwnedBy(player));
       final List<Unit> defenders = prize.getMatches(Matches.enemyUnit(player));
       final double winsWithout =
@@ -3504,10 +3506,7 @@ class ProPurchaseAi {
     return false;
   }
 
-  /**
-   * Neither replaces nor buys {@code swappedInSupport}: the one just swapped in is enough. With a
-   * queue, what the wave covers and supports decides instead.
-   */
+  /** Neither replaces nor buys {@code swappedInSupport}: the one just swapped in is enough. */
   private void upgradeUnitsWithRemainingPUs(
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       final ProPurchaseOptionMap purchaseOptions,
@@ -3550,9 +3549,7 @@ class ProPurchaseAi {
       // Determine units that can be produced in this territory
       final List<ProPurchaseOption> airAndLandPurchaseOptions = new ArrayList<>(airOptions);
       airAndLandPurchaseOptions.addAll(purchaseOptions.getLandOptions());
-      if (queue.isEmpty()) {
-        airAndLandPurchaseOptions.removeIf(o -> swappedInSupport.contains(o.getUnitType()));
-      }
+      airAndLandPurchaseOptions.removeIf(o -> swappedInSupport.contains(o.getUnitType()));
       final List<ProPurchaseOption> purchaseOptionsForTerritory =
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
               proData, player, airAndLandPurchaseOptions, t, isBid);
