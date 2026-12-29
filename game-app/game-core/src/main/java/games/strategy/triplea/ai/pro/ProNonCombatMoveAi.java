@@ -87,7 +87,7 @@ class ProNonCombatMoveAi {
   /** Most positions that the check of the turn end scores. */
   static final int END_CHECK_BUDGET = 200;
 
-  private static final Duration END_CHECK_TIME = Duration.ofSeconds(10);
+  private static final Duration END_CHECK_TIME = Duration.ofSeconds(90);
 
   /**
    * A change is kept for a few TUV, which is less than two simulations of the usual size differ.
