@@ -134,6 +134,7 @@ class ProNonCombatMoveAi {
     final List<ProTerritory> prioritizedTerritories = prioritizeDefendOptions(factoryMoveMap);
 
     if (proData.isBeta()) {
+      sendCarriersToPlanes();
       leaveOneDefenderOnCoastsInReachOfLandings();
     }
 
@@ -785,6 +786,104 @@ class ProNonCombatMoveAi {
       }
     }
     return fleet;
+  }
+
+  /**
+   * Sends carriers to where they catch the planes that fought and can only land on one, before
+   * anything else gives them another task. A zone for more of the planes comes first, then the one
+   * where the enemy gains least.
+   */
+  private void sendCarriersToPlanes() {
+    final ProMyMoveOptions options = territoryManager.getDefendOptions();
+    final Map<Unit, Set<Territory>> moves = new HashMap<>(options.getUnitMoveMap());
+    for (final ProTerritory patd : options.getTerritoryMap().values()) {
+      final Territory zone = patd.getTerritory();
+      if (zone.isWater()) {
+        CollectionUtils.getMatches(
+                patd.getCantMoveUnits(),
+                unit -> unit.isOwnedBy(player) && zone.equals(unitTerritoryMap.get(unit)))
+            .forEach(unit -> moves.put(unit, Set.of(zone)));
+      }
+    }
+    final Set<Unit> planes =
+        moves.keySet().stream()
+            .filter(Matches.unitCanLandOnCarrier().and(Matches.unitHasMoved()))
+            .filter(plane -> moves.get(plane).stream().allMatch(Territory::isWater))
+            .collect(Collectors.toSet());
+    while (!planes.isEmpty()) {
+      final Optional<Catch> best =
+          findCatches(planes, moves).stream()
+              .max(
+                  Comparator.<Catch>comparingInt(option -> countCaughtWith(option, planes, moves))
+                      .thenComparing(Comparator.comparingDouble(Catch::enemyGain).reversed()));
+      if (best.isEmpty()) {
+        ProLogger.warn("No carrier can catch " + planes);
+        return;
+      }
+      final ProTerritory fleet = best.get().zone();
+      ProLogger.debug("Fleet catches planes: " + best.get());
+      best.get().units().forEach(unit -> assignToFleet(unit, fleet.getTerritory()));
+      fillDecksWithOtherPlanesThatFought(fleet);
+      planes.removeAll(best.get().units());
+      moves.keySet().removeAll(best.get().units());
+    }
+  }
+
+  /** The {@code units} that meet in a zone, among them the {@code planes} that need a deck. */
+  private record Catch(ProTerritory zone, List<Unit> planes, List<Unit> units, double enemyGain) {}
+
+  private List<Catch> findCatches(
+      final Collection<Unit> planes, final Map<Unit, Set<Territory>> moves) {
+    final List<Catch> catches = new ArrayList<>();
+    for (final ProTerritory patd : territoryManager.getDefendOptions().getTerritoryMap().values()) {
+      final Territory zone = patd.getTerritory();
+      final List<Unit> landing =
+          CollectionUtils.getMatches(planes, plane -> moves.get(plane).contains(zone));
+      List<Unit> units = ProFollowingCarriers.find(zone, landing, moves, proData);
+      while (units.isEmpty() && !landing.isEmpty()) {
+        landing.removeLast();
+        units = ProFollowingCarriers.find(zone, landing, moves, proData);
+      }
+      if (!landing.isEmpty()) {
+        units.addAll(landing);
+        final Collection<Unit> defenders = patd.getAllDefenders();
+        defenders.addAll(units);
+        catches.add(new Catch(patd, landing, units, findEnemyGain(patd, defenders)));
+      }
+    }
+    return catches;
+  }
+
+  /** How many of {@code planes} get a deck if {@code first} is done and then the largest other. */
+  private int countCaughtWith(
+      final Catch first, final Set<Unit> planes, final Map<Unit, Set<Territory>> moves) {
+    final Set<Unit> othersToCatch = new HashSet<>(planes);
+    othersToCatch.removeAll(first.units());
+    if (othersToCatch.isEmpty()) {
+      return first.planes().size();
+    }
+    final Map<Unit, Set<Territory>> movesLeft = new HashMap<>(moves);
+    movesLeft.keySet().removeAll(first.units());
+    return first.planes().size()
+        + findCatches(othersToCatch, movesLeft).stream()
+            .mapToInt(option -> option.planes().size())
+            .max()
+            .orElse(0);
+  }
+
+  private void fillDecksWithOtherPlanesThatFought(final ProTerritory fleet) {
+    final double gainWithout = findEnemyGain(fleet, fleet.getAllDefenders());
+    final List<Unit> boarded =
+        boardWhileDeckSpaceLasts(
+            fleet,
+            CollectionUtils.getMatches(
+                territoryManager.getDefendOptions().getUnitMoveMap().keySet(),
+                Matches.unitIsAir().and(Matches.unitHasMoved())));
+    final double gainWith = findEnemyGain(fleet, fleet.getAllDefenders());
+    fleet.getTempUnits().removeAll(boarded);
+    if (gainWith < gainWithout) {
+      boarded.forEach(plane -> assignToFleet(plane, fleet.getTerritory()));
+    }
   }
 
   private void assignToFleet(final Unit unit, final Territory zone) {
