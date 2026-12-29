@@ -83,6 +83,12 @@ public class ProCombatMoveAi {
   /** Chance to capture, in percent, from which more planes would hardly add to it. */
   private static final double SETTLED_CAPTURE = 98;
 
+  /**
+   * How much worse, in TUV and in percent to win, an attack may seem without a carrier that stays
+   * out. Two simulations of the same battle often differ by that much.
+   */
+  private static final double SPARED_CARRIER_MARGIN = 5;
+
   /** Least chance to win, in percent, a sea battle that is only worth it with ships left out. */
   private static final double MIN_WIN_WITHOUT_SHIPS = 80;
 
@@ -1918,6 +1924,7 @@ public class ProCombatMoveAi {
               + best.loss());
     }
     while (best.loss() > 0) {
+      final long carriers = countCarriers(best.attackers());
       final double minWorth = best.worth() + MIN_PLANE_GAIN;
       final double minWin =
           Math.max(
@@ -1926,8 +1933,13 @@ public class ProCombatMoveAi {
       final Optional<PricedAttack> better =
           findOptionsWithOtherUnits(attack, best.attackers(), spareShips).stream()
               .map(attackers -> priceAttack(attack, attackers, spareShips))
-              .filter(option -> option.result().getWinPercentage() >= minWin)
-              .filter(option -> option.worth() > minWorth)
+              .filter(
+                  option -> {
+                    final double margin =
+                        countCarriers(option.attackers()) < carriers ? SPARED_CARRIER_MARGIN : 0;
+                    return option.result().getWinPercentage() >= minWin - margin
+                        && option.worth() > minWorth - margin;
+                  })
               .max(Comparator.comparingDouble(PricedAttack::worth));
       if (better.isEmpty()) {
         break;
@@ -1935,6 +1947,10 @@ public class ProCombatMoveAi {
       best = better.get();
     }
     return best;
+  }
+
+  private static long countCarriers(final List<Unit> units) {
+    return units.stream().filter(Matches.unitIsCarrier()).count();
   }
 
   private static void setAttackers(final ProTerritory patd, final List<Unit> attackers) {
