@@ -359,6 +359,31 @@ class ProCombatMoveAiTest {
     assertThat(ukraine.getMatches(Matches.unitIsOwnedBy(russians(ww2v3)))).isNotEmpty();
   }
 
+  @Test
+  void hardBetaAttacksWithThePlanSearchOn() {
+    final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
+    System.setProperty("triplea.ai.planSearch", "true");
+    final ProAi ai;
+    try {
+      ai = new ProAi("Germans", "Hard Beta (AI)", true);
+    } finally {
+      System.clearProperty("triplea.ai.planSearch");
+    }
+    assertThat(ai.getProData().isPlanSearch()).isTrue();
+
+    moveInCombat(ai, ww2v3, germans(ww2v3), "germanCombatMove");
+
+    assertThat(ww2v3.getMap().getTerritories())
+        .anyMatch(
+            Matches.isTerritoryEnemy(germans(ww2v3))
+                .and(Matches.territoryHasUnitsOwnedBy(germans(ww2v3))));
+  }
+
+  @Test
+  void hardBetaDoesNotSearchByDefault() {
+    assertThat(new ProData(true).isPlanSearch()).isFalse();
+  }
+
   private static void giveToGermans(
       final Territory t, final int infantry, final int artillery, final int armour) {
     final GameData data = t.getData();

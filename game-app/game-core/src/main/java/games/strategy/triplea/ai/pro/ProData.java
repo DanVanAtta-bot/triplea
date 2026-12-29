@@ -33,6 +33,12 @@ public final class ProData {
   /** Turns on behavior still under evaluation; only the "Hard Beta" AI sets it. */
   private final boolean beta;
 
+  /**
+   * Whether Hard Beta searches for a better combat move than its rules plan. Off unless Java runs
+   * with {@code -Dtriplea.ai.planSearch=true}.
+   */
+  private final boolean planSearch;
+
   // Default values
   private boolean isSimulation = false;
   private double winPercentage = 95;
@@ -63,6 +69,7 @@ public final class ProData {
 
   public ProData(final boolean beta) {
     this.beta = beta;
+    planSearch = beta && Boolean.getBoolean("triplea.ai.planSearch");
   }
 
   public void initialize(final AbstractProAi proAi) {
