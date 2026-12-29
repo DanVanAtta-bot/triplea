@@ -415,7 +415,10 @@ class ProNonCombatMoveAi {
     final double plannedGain = (check.findGain(planned) + recheck.findGain(planned)) / 2;
     final double foundGain = (check.findGain(found) + recheck.findGain(found)) / 2;
     final double threatGivenUp = check.findThreatGivenUp(planned, found);
-    final boolean isBetter = plannedGain - foundGain - threatGivenUp >= ProEndCheck.MIN_GAIN;
+    final boolean isBetter =
+        plannedGain - foundGain - threatGivenUp >= ProEndCheck.MIN_GAIN
+            && check.findTuvAtRisk(found) + recheck.findTuvAtRisk(found)
+                <= check.findTuvAtRisk(planned) + recheck.findTuvAtRisk(planned);
     ProLogger.info(
         String.format(
             "End check: %d positions in %d ms, enemy gain %.1f -> %.1f, threat given up %.1f, %s",

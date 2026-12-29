@@ -219,23 +219,50 @@ class ProEndCheckTest {
   }
 
   @Test
-  void coverComesBeforeTheTanksLeave() {
+  void coverDoesNotComeFromWhereTheReplyThenHitsHarder() {
     final List<Unit> tanks = german(armour(gameData), 2);
     final List<Unit> infantry = german(infantry(gameData), 3);
-    final Map<Unit, Set<Territory>> options = options(tanks, front, home);
-    options.putAll(options(infantry, front, home));
-    final Map<Unit, Territory> planned = planned(tanks, front);
-    planned.putAll(planned(infantry, home));
+    final Map<Unit, Territory> planned = planned(infantry, home);
+    reach =
+        List.of(Map.of(front, russianArmy, home, infantry(gameData).create(6, russians(gameData))));
 
     final Map<Unit, Territory> found =
         check(
-                options,
+                Map.of(front, tanks, home, List.of()),
+                options(infantry, front, home),
+                (zone, units) -> true,
                 (target, available, defenders) ->
                     new ProEnemyReply.Attack(
-                        defenders.size() < 4 ? cost(defenders) : 0, false, available, List.of()))
+                        target.equals(front)
+                            ? (defenders.size() < 4 ? cost(defenders) : 0)
+                            : (defenders.size() < 3 ? 1 : 0),
+                        false,
+                        available,
+                        defenders))
             .improve(planned, BUDGET, TIME);
 
-    assertThat(tanks).allSatisfy(tank -> assertThat(found.get(tank)).isEqualTo(front));
+    assertThat(found).isEqualTo(planned);
+  }
+
+  @Test
+  void aChangeDoesNotPutMoreTuvWhereTheReplyKillsAll() {
+    final List<Unit> tanks = german(armour(gameData), 2);
+    final Map<Unit, Territory> planned = planned(tanks, front);
+    reach =
+        List.of(Map.of(front, russianArmy, home, infantry(gameData).create(6, russians(gameData))));
+
+    final Map<Unit, Territory> found =
+        check(
+                options(tanks, front, home),
+                (target, available, defenders) ->
+                    target.equals(front)
+                        ? new ProEnemyReply.Attack(
+                            defenders.isEmpty() ? 0 : 8, false, available, defenders)
+                        : new ProEnemyReply.Attack(
+                            defenders.isEmpty() ? 0 : 1, false, available, List.of()))
+            .improve(planned, BUDGET, TIME);
+
+    assertThat(found).isEqualTo(planned);
   }
 
   @Test
@@ -358,28 +385,6 @@ class ProEndCheckTest {
 
       assertThat(attacks)
           .allSatisfy(attack -> assertThat(attack.defendersLeft()).containsAll(submarines));
-    } finally {
-      ai.stopGame();
-    }
-  }
-
-  @Test
-  void anAttackThatIsSureToWinGainsAllThatItSinks() {
-    ClientSetting.setPreferences(new MemoryPreferences());
-    final ProAi ai = new ProAi("Germans", "Hard Beta (AI)", true);
-    try {
-      ai.prepareData(gameData);
-      ai.getProData().initializeSimulation(ai, gameData, germans(gameData));
-      final List<Unit> attackers = destroyer(gameData).create(10, russians(gameData));
-      final List<Unit> defenders = german(destroyer(gameData), 4);
-      final int sunk = 4 * ai.getProData().getUnitValue(destroyer(gameData));
-
-      final ProEnemyReply.Attack allIn =
-          ProEndCheck.estimateWith(ai.getCalc(), ai.getProData())
-              .get(1)
-              .estimate(baltic, attackers, defenders);
-
-      assertThat(allIn.gain()).isGreaterThan(0.9 * sunk);
     } finally {
       ai.stopGame();
     }

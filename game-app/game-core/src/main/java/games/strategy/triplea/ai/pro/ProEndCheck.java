@@ -40,14 +40,6 @@ class ProEndCheck {
   /** Reply gain, in TUV, from which units may give up their threat on the enemy to get away. */
   private static final double BIG_LOSS = 15;
 
-  /**
-   * Win percentages between which an attack goes from gaining its TUV swing to gaining all that it
-   * kills, whatever it costs.
-   */
-  private static final double LIKELY_WIN = 70;
-
-  private static final double SURE_WIN = 90;
-
   /** Reply gain, in TUV, below which a territory stays as planned: such trades are common. */
   private static final double MIN_EXPOSURE = 4;
 
@@ -82,6 +74,10 @@ class ProEndCheck {
   private final Board board;
   private final List<ProEnemyReply.AttackEstimate> attackEstimates;
   private final Map<Map<Unit, Territory>, List<ProEnemyReply.Hit>> replies = new HashMap<>();
+  private final Map<Map<Unit, Territory>, Cover> covers = new HashMap<>();
+
+  /** Where the cover of a change comes from, and what the reply gained there before it left. */
+  private record Cover(Territory from, double gainBefore) {}
 
   /**
    * Creates a check in which each enemy attacks by the one of {@code attackEstimates} that gains it
@@ -113,8 +109,7 @@ class ProEndCheck {
 
   /**
    * Only land can be captured. Defenders that submerge before the battle, as no destroyer can come,
-   * neither fight nor die. The surer an attack is to win, the less its own losses count: losing a
-   * fleet or a stack is no better for what it costs the attacker.
+   * neither fight nor die.
    *
    * @param chooseAttackers picks the attackers from those that are enough and all that can come
    */
@@ -142,19 +137,8 @@ class ProEndCheck {
     final double capture = target.isWater() ? 0 : result.getCapturePercentage() / 100;
     final List<Unit> defendersLeft = new ArrayList<>(result.getAverageDefendersRemaining());
     defendersLeft.addAll(evaders);
-    final double killed =
-        result.getWinPercentage()
-            / 100
-            * fighting.stream()
-                .filter(Matches.unitIsNotInfrastructure())
-                .mapToInt(unit -> proData.getUnitValue(unit.getType()))
-                .sum();
-    final double sureness =
-        Math.max(
-            0, Math.min(1, (result.getWinPercentage() - LIKELY_WIN) / (SURE_WIN - LIKELY_WIN)));
     return new ProEnemyReply.Attack(
         result.getTuvSwing()
-            + sureness * Math.max(0, killed - result.getTuvSwing())
             + capture * ProCombatMoveAi.tradedTerritoryWorth(target, proData.getData()),
         capture > 0.5,
         attackers,
@@ -182,13 +166,54 @@ class ProEndCheck {
         planned,
         MIN_GAIN,
         plan -> findChanges(planned, plan),
-        plan -> -findGain(plan) - findThreatGivenUp(planned, plan),
+        plan ->
+            isSound(planned, plan)
+                ? -findGain(plan) - findThreatGivenUp(planned, plan)
+                : Double.NEGATIVE_INFINITY,
         () -> replies.size() < budget && System.nanoTime() - startTime < time.toNanos());
   }
 
   /** What the enemies gain, in TUV, when the units of {@code plan} end the turn where it says. */
   double findGain(final Map<Unit, Territory> plan) {
     return sumGain(findReply(plan));
+  }
+
+  /**
+   * Cover may not come from where the reply then hits harder, and no change may put more TUV where
+   * the reply leaves none of our units.
+   */
+  private boolean isSound(final Map<Unit, Territory> planned, final Map<Unit, Territory> plan) {
+    final Cover cover = covers.get(plan);
+    return (cover == null || findGainAt(cover.from(), plan) <= cover.gainBefore())
+        && findTuvAtRisk(plan) <= findTuvAtRisk(planned);
+  }
+
+  private double findGainAt(final Territory t, final Map<Unit, Territory> plan) {
+    return sumGain(CollectionUtils.getMatches(findReply(plan), hit -> hit.target().equals(t)));
+  }
+
+  /**
+   * The TUV of the units that stand where the reply takes the territory or, in the simulation that
+   * is closest to the average, kills them all.
+   */
+  double findTuvAtRisk(final Map<Unit, Territory> plan) {
+    // shortcut: submarines that submerge count as left, so the fleet around them isn't counted;
+    // tell them apart once a fleet with submarines is moved wrongly
+    final Map<Territory, Boolean> isLost = new HashMap<>();
+    for (final ProEnemyReply.Hit hit : findReply(plan)) {
+      isLost.put(
+          hit.target(),
+          hit.attack().captures()
+              || hit.attack().defendersLeft().stream()
+                  .noneMatch(Matches.unitIsNotInfrastructure()));
+    }
+    final Map<Territory, List<Unit>> position = findPosition(plan);
+    return isLost.entrySet().stream()
+        .filter(Map.Entry::getValue)
+        .flatMap(lost -> position.getOrDefault(lost.getKey(), List.of()).stream())
+        .filter(Matches.unitIsNotInfrastructure())
+        .mapToInt(board.cost())
+        .sum();
   }
 
   /** What the units give up that {@code plan} ends elsewhere than {@code planned}. */
@@ -294,7 +319,7 @@ class ProEndCheck {
   }
 
   /**
-   * Cover comes first, so that units leave only where it doesn't help.
+   * Cover comes last: it sends units to where the reply hits.
    *
    * @param canMove whether a unit may end the turn in a territory
    */
@@ -317,11 +342,11 @@ class ProEndCheck {
     groups.add(CollectionUtils.getMatches(movable, ProEndCheck::isValuable));
     groups.add(withoutHolder(spot, movable, there));
     groups.add(CollectionUtils.getMatches(movable, Matches.unitIsAir()));
-    final List<Map<Unit, Territory>> changes =
-        new ArrayList<>(findCover(spot, canMove, plan, position));
+    final List<Map<Unit, Territory>> changes = new ArrayList<>();
     for (final List<Unit> group : groups) {
       changes.addAll(findMoves(group, spot, canMove, planned, plan));
     }
+    changes.addAll(findCover(spot, canMove, plan, position));
     return changes;
   }
 
@@ -402,7 +427,12 @@ class ProEndCheck {
                 .thenComparing(entry -> entry.getKey().getName()))
         .limit(MAX_SOURCES)
         .filter(entry -> isAllowed(move(plan, entry.getValue(), spot), entry.getKey(), spot))
-        .map(entry -> move(plan, entry.getValue(), spot))
+        .map(
+            entry -> {
+              final Map<Unit, Territory> change = move(plan, entry.getValue(), spot);
+              covers.put(change, new Cover(entry.getKey(), findGainAt(entry.getKey(), plan)));
+              return change;
+            })
         .toList();
   }
 
