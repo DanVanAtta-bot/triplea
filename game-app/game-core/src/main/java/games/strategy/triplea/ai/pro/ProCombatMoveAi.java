@@ -1883,6 +1883,11 @@ public class ProCombatMoveAi {
             if (defendMap.get(unloadTerritory) != null) {
               defenders.addAll(defendMap.get(unloadTerritory).getMaxUnits());
             }
+            if (proData.isBeta()) {
+              defenders.removeAll(
+                  ProTransportUtils.getAirThatCantLandOnCarrier(
+                      player, unloadTerritory, List.copyOf(defenders)));
+            }
             final Set<Unit> enemyAttackers =
                 enemyAttackOptions.getMax(unloadTerritory).getMaxUnits();
             final ProBattleResult result =
