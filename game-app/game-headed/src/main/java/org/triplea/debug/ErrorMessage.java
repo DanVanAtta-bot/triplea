@@ -120,6 +120,8 @@ public enum ErrorMessage {
 
       SwingUtilities.invokeLater(
           () -> {
+            // created with the look of the launch screens, but a game has its own
+            SwingUtilities.updateComponentTreeUI(INSTANCE.windowReference);
             INSTANCE.setTexts();
             INSTANCE.errorMessagePane.setText(new ErrorMessageFormatter().apply(loggerRecord));
             INSTANCE.windowReference.pack();

@@ -16,4 +16,12 @@ public interface SubstanceLookAndFeelManager {
    * feel is created.
    */
   void initialize();
+
+  /** Undoes {@link #initialize}, for a game to look plain. Call that again after the game. */
+  void removeLaunchScreenStyle();
+
+  /**
+   * Returns the class name of the look and feel for a game, given the one for the launch screens.
+   */
+  String getGameLookAndFeelClassName(String launchScreensClassName);
 }

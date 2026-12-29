@@ -32,4 +32,21 @@ public final class DefaultSubstanceLookAndFeelManager implements SubstanceLookAn
     // FlatLaf.properties in this package: shapes and the "primary" button style for all themes
     FlatLaf.registerCustomDefaultsSource(DefaultSubstanceLookAndFeelManager.class.getPackageName());
   }
+
+  @Override
+  public void removeLaunchScreenStyle() {
+    FlatLaf.unregisterCustomDefaultsSource(
+        DefaultSubstanceLookAndFeelManager.class.getPackageName());
+  }
+
+  @Override
+  public String getGameLookAndFeelClassName(final String launchScreensClassName) {
+    if (launchScreensClassName.equals(TripleaDarkLaf.class.getName())) {
+      return FlatDarkLaf.class.getName();
+    }
+    if (launchScreensClassName.equals(TripleaLightLaf.class.getName())) {
+      return FlatLightLaf.class.getName();
+    }
+    return launchScreensClassName;
+  }
 }

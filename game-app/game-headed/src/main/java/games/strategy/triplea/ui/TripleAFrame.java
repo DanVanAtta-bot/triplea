@@ -34,6 +34,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.IGame;
 import games.strategy.engine.framework.LocalPlayers;
 import games.strategy.engine.framework.ServerGame;
+import games.strategy.engine.framework.lookandfeel.LookAndFeel;
 import games.strategy.engine.framework.lookandfeel.LookAndFeelSwingFrameListener;
 import games.strategy.engine.framework.save.game.GameDataWriter;
 import games.strategy.engine.framework.startup.ui.InGameLobbyWatcherWrapper;
@@ -599,6 +600,12 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
         () -> tabsPanel.setSelectedIndex(List.of(tabsPanel.getComponents()).indexOf(component)));
   }
 
+  @Override
+  public void dispose() {
+    super.dispose();
+    LookAndFeel.useLaunchScreenTheme();
+  }
+
   /** Stops the game and closes this frame window. */
   public void stopGame() {
     popupBattleCalculator.shutDown();
@@ -895,11 +902,17 @@ public final class TripleAFrame extends JFrame implements QuitHandler {
                 () ->
                     SwingAction.invokeAndWaitResult(
                         () -> {
-                          final TripleAFrame newFrame =
-                              new TripleAFrame(game, players, uiContext, chat, clientLeftGame);
-                          newFrame.setVisible(true);
-                          newFrame.toFront();
-                          return newFrame;
+                          LookAndFeel.useGameTheme();
+                          try {
+                            final TripleAFrame newFrame =
+                                new TripleAFrame(game, players, uiContext, chat, clientLeftGame);
+                            newFrame.setVisible(true);
+                            newFrame.toFront();
+                            return newFrame;
+                          } catch (final RuntimeException e) {
+                            LookAndFeel.useLaunchScreenTheme();
+                            throw e;
+                          }
                         }))
             .result
             .orElseThrow(() -> new IllegalStateException("Error while instantiating TripleAFrame"));

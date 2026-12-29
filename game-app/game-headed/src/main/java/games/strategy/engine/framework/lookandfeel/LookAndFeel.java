@@ -29,6 +29,12 @@ import org.triplea.util.Services;
 /** Provides methods for working with the Swing Look-And-Feel. */
 @Slf4j
 public final class LookAndFeel {
+  // read and written on the event dispatch thread only
+  private static boolean isGameOpen;
+
+  /** Whether the hidden launch screens took on the look of the game, with a changed setting. */
+  private static boolean isRestyledInGame;
+
   private LookAndFeel() {}
 
   /**
@@ -49,7 +55,8 @@ public final class LookAndFeel {
     getSubstanceLookAndFeelManager().ifPresent(SubstanceLookAndFeelManager::initialize);
     ClientSetting.lookAndFeel.addListener(
         gameSetting -> {
-          setupLookAndFeel(gameSetting.getValueOrThrow());
+          installTheme();
+          isRestyledInGame = isGameOpen;
           onLookAndFeelChanged.run();
           Messages.showWarning(
               null,
@@ -59,10 +66,46 @@ public final class LookAndFeel {
     // Unlike a theme change, a scale change applies live: re-install, then repaint open windows.
     ClientSetting.uiScalePercent.addListener(
         gameSetting -> {
-          setupLookAndFeel(ClientSetting.lookAndFeel.getValueOrThrow());
+          installTheme();
+          isRestyledInGame = isGameOpen;
           FlatLaf.updateUI();
         });
-    setupLookAndFeel(ClientSetting.lookAndFeel.getValueOrThrow());
+    installTheme();
+  }
+
+  /**
+   * Gives the windows that open from now on the plain look of a game, until {@link
+   * #useLaunchScreenTheme}. The launch screens have a look of their own.
+   */
+  public static void useGameTheme() {
+    isGameOpen = true;
+    getSubstanceLookAndFeelManager()
+        .ifPresent(SubstanceLookAndFeelManager::removeLaunchScreenStyle);
+    installTheme();
+  }
+
+  /** Goes back to the look of the launch screens after a game. */
+  public static void useLaunchScreenTheme() {
+    if (!isGameOpen) {
+      return;
+    }
+    isGameOpen = false;
+    getSubstanceLookAndFeelManager().ifPresent(SubstanceLookAndFeelManager::initialize);
+    installTheme();
+    if (isRestyledInGame) {
+      isRestyledInGame = false;
+      FlatLaf.updateUI();
+    }
+  }
+
+  private static void installTheme() {
+    final String chosen = ClientSetting.lookAndFeel.getValueOrThrow();
+    setupLookAndFeel(
+        isGameOpen
+            ? getSubstanceLookAndFeelManager()
+                .map(manager -> manager.getGameLookAndFeelClassName(chosen))
+                .orElse(chosen)
+            : chosen);
   }
 
   private static Optional<SubstanceLookAndFeelManager> getSubstanceLookAndFeelManager() {

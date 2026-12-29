@@ -5,6 +5,8 @@ import static org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatIntelliJLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import games.strategy.triplea.Constants;
 import games.strategy.triplea.attachments.RelationshipTypeAttachment;
@@ -20,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.triplea.game.client.ui.swing.laf.DefaultSubstanceLookAndFeelManager;
+import org.triplea.game.client.ui.swing.laf.TripleaDarkLaf;
 import org.triplea.java.ColorUtils;
 
 final class LookAndFeelTest extends AbstractClientSettingTestCase {
@@ -28,6 +32,9 @@ final class LookAndFeelTest extends AbstractClientSettingTestCase {
 
   @AfterEach
   void restoreLookAndFeel() throws Exception {
+    SwingUtilities.invokeAndWait(LookAndFeel::useLaunchScreenTheme);
+    // the registration is global, later tests in this JVM must not see it
+    new DefaultSubstanceLookAndFeelManager().removeLaunchScreenStyle();
     UIManager.put("defaultFont", null);
     UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
   }
@@ -44,6 +51,30 @@ final class LookAndFeelTest extends AbstractClientSettingTestCase {
     assertThat(firstSize).isGreaterThan(baseSize);
     assertThat(reappliedSize).isEqualTo(firstSize);
     assertThat(resetSize).isEqualTo(baseSize);
+  }
+
+  @Test
+  @DisplayName("A game takes the plain theme, and the launch screens get theirs back after it")
+  void gameHasPlainTheme() throws Exception {
+    ClientSetting.lookAndFeel.setValue(TripleaDarkLaf.class.getName());
+
+    SwingUtilities.invokeAndWait(LookAndFeel::useGameTheme);
+    assertThat(UIManager.getLookAndFeel()).isExactlyInstanceOf(FlatDarkLaf.class);
+    final int gameArc = UIManager.getInt("Button.arc");
+
+    SwingUtilities.invokeAndWait(LookAndFeel::useLaunchScreenTheme);
+    assertThat(UIManager.getLookAndFeel()).isExactlyInstanceOf(TripleaDarkLaf.class);
+    assertThat(UIManager.getInt("Button.arc")).as("rounder than in a game").isGreaterThan(gameArc);
+  }
+
+  @Test
+  @DisplayName("A game keeps a theme that isn't made for the launch screens")
+  void gameKeepsOtherThemes() throws Exception {
+    ClientSetting.lookAndFeel.setValue(FlatIntelliJLaf.class.getName());
+
+    SwingUtilities.invokeAndWait(LookAndFeel::useGameTheme);
+
+    assertThat(UIManager.getLookAndFeel()).isExactlyInstanceOf(FlatIntelliJLaf.class);
   }
 
   private static int labelFontSizeAtScale(final int scalePercent) throws Exception {
