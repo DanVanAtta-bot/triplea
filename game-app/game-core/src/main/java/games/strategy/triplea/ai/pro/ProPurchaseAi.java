@@ -1751,9 +1751,7 @@ class ProPurchaseAi {
       if (fastUnitsDecide) {
         fastUnitsDecideAt.add(t);
       }
-      // A front that can't be won gets hit points only
-      final int fodderPercent =
-          queue.filter(ProPurchaseQueue::cantBeWon).isPresent() ? 100 : 80 - enemyDistance * 5;
+      final int fodderPercent = 80 - enemyDistance * 5;
       ProLogger.debug(t + ", enemyDistance=" + enemyDistance + ", fodderPercent=" + fodderPercent);
       final Set<Territory> neighbors =
           data.getMap().getNeighbors(t, 2, ProMatches.territoryCanMoveLandUnits(player, false));
@@ -1798,18 +1796,20 @@ class ProPurchaseAi {
         removeInvalidPurchaseOptions(
             landDefenseOptions, remainingUnitProduction, unitsToPlace, purchaseTerritories, 0, t);
         if (queue.isPresent()) {
-          // Fast units only while the wave covers them, and first where they decide a battle
+          // Fast units only while the wave covers them, and first where they decide a battle.
+          // After that the cheapest hit points, with other slow units at the balanced-army ratio.
           final List<Unit> bought = findBoughtUnits(placeTerritory.getPlaceUnits());
           bought.addAll(unitsToPlace);
           if (queue.get().fastRoom(bought) < 1) {
             landFodderOptions.removeIf(queue.get()::isFast);
             landAttackOptions.removeIf(queue.get()::isFast);
             landDefenseOptions.removeIf(queue.get()::isFast);
+            final Optional<ProPurchaseOption> fodder = mostHitPointsPerPu(landFodderOptions);
+            landFodderOptions.retainAll(fodder.stream().toList());
+            selectFodderUnit =
+                fodder.isEmpty() || queue.get().supportRoom(bought, fodder.get().getUnitType()) < 1;
           } else if (fastUnitsDecide) {
             selectFodderUnit = false;
-          }
-          if (queue.get().cantBeWon()) {
-            landFodderOptions.retainAll(mostHitPointsPerPu(landFodderOptions).stream().toList());
           }
         }
 
@@ -3289,8 +3289,7 @@ class ProPurchaseAi {
       final List<ProPurchaseOption> options,
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories) {
     final Territory t = place.getTerritory();
-    if (fastUnitsDecideAt.contains(t)
-        || findQueue(t, options).filter(ProPurchaseQueue::cantBeWon).isPresent()) {
+    if (fastUnitsDecideAt.contains(t)) {
       return Optional.empty();
     }
     final List<Unit> stack =
@@ -3425,14 +3424,13 @@ class ProPurchaseAi {
             ProLogger.debug(
                 String.format(
                     "%s queue: enemy at %d, fast units next to it in %d turns with %s and %s,"
-                        + " room for %d more, cantBeWon=%s",
+                        + " room for %d more",
                     t.getName(),
                     q.distance(),
                     q.fastTurns(),
                     summarizeUnits(q.slow()),
                     summarizeUnits(q.fast()),
-                    q.fastRoom(List.of()),
-                    q.cantBeWon())));
+                    q.fastRoom(List.of()))));
     return queue;
   }
 
@@ -3450,7 +3448,7 @@ class ProPurchaseAi {
         landOptions.stream()
             .filter(o -> queue.isFast(o) && o.getQuantity() == 1 && o.getCost() > 0)
             .max(Comparator.comparingDouble(o -> o.getAttack() / o.getCost()));
-    if (queue.cantBeWon() || fast.isEmpty()) {
+    if (fast.isEmpty()) {
       return false;
     }
     final int count =
@@ -3506,7 +3504,10 @@ class ProPurchaseAi {
     return false;
   }
 
-  /** Neither replaces nor buys {@code swappedInSupport}: the one just swapped in is enough. */
+  /**
+   * Neither replaces nor buys {@code swappedInSupport}: the one just swapped in is enough. Only a
+   * shut cap of the queue buys it again, at its ratio.
+   */
   private void upgradeUnitsWithRemainingPUs(
       final Map<Territory, ProPurchaseTerritory> purchaseTerritories,
       final ProPurchaseOptionMap purchaseOptions,
@@ -3542,17 +3543,21 @@ class ProPurchaseAi {
       ProLogger.debug("Checking territory: " + t);
 
       final Optional<ProPurchaseQueue> queue = findQueue(t, purchaseOptions.getLandOptions());
-      if (queue.isPresent() && queue.get().cantBeWon()) {
-        continue;
-      }
+      final Optional<UnitType> fodder =
+          mostHitPointsPerPu(purchaseOptions.getLandOptions()).map(ProPurchaseOption::getUnitType);
 
       // Determine units that can be produced in this territory
-      final List<ProPurchaseOption> airAndLandPurchaseOptions = new ArrayList<>(airOptions);
-      airAndLandPurchaseOptions.addAll(purchaseOptions.getLandOptions());
+      final List<ProPurchaseOption> allOptions = new ArrayList<>(airOptions);
+      allOptions.addAll(purchaseOptions.getLandOptions());
+      final List<ProPurchaseOption> airAndLandPurchaseOptions = new ArrayList<>(allOptions);
       airAndLandPurchaseOptions.removeIf(o -> swappedInSupport.contains(o.getUnitType()));
       final List<ProPurchaseOption> purchaseOptionsForTerritory =
           ProPurchaseValidationUtils.findPurchaseOptionsForTerritory(
-              proData, player, airAndLandPurchaseOptions, t, isBid);
+              proData,
+              player,
+              queue.isPresent() ? allOptions : airAndLandPurchaseOptions,
+              t,
+              isBid);
 
       // Purchase long range attack units for any remaining production; Beta may upgrade them all
       final int unitProduction = purchaseTerritories.get(t).getUnitProduction();
@@ -3594,10 +3599,15 @@ class ProPurchaseAi {
                 ? 0
                 : findUpgradeUnitEfficiency(minPurchaseOption, placeTerritory.getStrategicValue());
         final List<Unit> bought = findBoughtUnits(placeTerritory.getPlaceUnits());
+        final boolean isCapShut =
+            queue.isPresent() && !queue.get().coversFastUnitInsteadOf(bought, minPurchaseOption);
         for (final ProPurchaseOption ppo : purchaseOptionsForTerritory) {
           if (!ppo.isConsumesUnits()
               && ppo.getCost() > minPurchaseOption.getCost()
-              && (queue.isEmpty() || queue.get().allowsUpgrade(bought, minPurchaseOption, ppo))
+              && (isCapShut
+                  ? fodder.isPresent()
+                      && queue.get().fitsShutCap(bought, minPurchaseOption, ppo, fodder.get())
+                  : !swappedInSupport.contains(ppo.getUnitType()))
               && (ppo.isAir()
                   || placeTerritory.getStrategicValue() >= 0.25
                   // A unit that can't be shipped has a negative cost

@@ -227,27 +227,28 @@ public class ProPurchaseAiTest {
         .containsExactlyEntriesOf(Map.of("infantry", 10L));
   }
 
-  /// With the queue rule, 21 German infantry next to Russia's empty border, owned by a Germany
-  /// that earns far more, make a front that can't be won: all 30 PUs stay infantry.
-  @Test
-  void betaWithTheQueueBuysOnlyInfantryForAFrontItCantWin() {
-    assertThat(russianPurchaseWithTheQueue("East Poland", 21, 30))
-        .containsExactlyEntriesOf(Map.of("infantry", 10L));
-  }
-
   /// Russia has 60 PUs for 10 slots and no German unit is near, so the PUs left after 10 slow
   /// units upgrade them: all to armour, without the queue. Next to the border, what is bought
   /// arrives together, so with the queue each armour needs one of the 2 infantry that stand there
   /// or a slow unit bought with it.
   @Test
   void betaWithTheQueueBuysNoMoreArmourThanTheWaveCovers() {
-    assertThat(russianPurchase("false", "Germany", 40, 60)).isEqualTo(Map.of("armour", 10L));
+    assertThat(russianPurchase("false", "Germany", 40, 60, 0)).isEqualTo(Map.of("armour", 10L));
 
     final Map<String, Long> bought = russianPurchaseWithTheQueue("Germany", 40, 60);
 
     final long slow = bought.getOrDefault("infantry", 0L) + bought.getOrDefault("artillery", 0L);
     assertThat(bought.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(10);
     assertThat(bought.get("armour")).isBetween(1L, slow + 2);
+  }
+
+  /// The 12 armour at Russia's border have only 2 infantry with them, so none bought would be
+  /// covered: the 10 slots become infantry with an artillery per three (and the one that the
+  /// support swap may add), and the other PUs are kept.
+  @Test
+  void betaWithTheQueueBuysInfantryAndAnArtilleryPerThreeWhileNoArmourIsCovered() {
+    assertThat(russianPurchase("true", "Germany", 40, 60, 12))
+        .isIn(Map.of("infantry", 8L, "artillery", 2L), Map.of("infantry", 7L, "artillery", 3L));
   }
 
   @Test
@@ -264,17 +265,21 @@ public class ProPurchaseAiTest {
 
   private static Map<String, Long> russianPurchaseWithTheQueue(
       final String from, final int germanInfantry, final int russianPus) {
-    return russianPurchase("true", from, germanInfantry, russianPus);
+    return russianPurchase("true", from, germanInfantry, russianPus, 0);
   }
 
   private static Map<String, Long> russianPurchaseAgainstGermanInfantry(
       final String from, final int germanInfantry) {
-    return russianPurchase("false", from, germanInfantry, 30);
+    return russianPurchase("false", from, germanInfantry, 30, 0);
   }
 
   /// Runs with -Dtriplea.ai.queueBuy={@code queueBuy}.
   private static Map<String, Long> russianPurchase(
-      final String queueBuy, final String from, final int germanInfantry, final int russianPus) {
+      final String queueBuy,
+      final String from,
+      final int germanInfantry,
+      final int russianPus,
+      final int russianArmour) {
     final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
     final GamePlayer russians = russians(ww2v3);
     final GamePlayer germans = germans(ww2v3);
@@ -291,6 +296,7 @@ public class ProPurchaseAiTest {
             TerritoryAttachment.get(russia).orElseThrow(), 10, "production"));
     addTo(russia, factory(ww2v3).create(1, russians));
     addTo(russia, infantry(ww2v3).create(2, russians));
+    addTo(russia, armour(ww2v3).create(russianArmour, russians));
     addTo(territory(from, ww2v3), infantry(ww2v3).create(germanInfantry, germans));
     setPus(russians, russianPus);
     final IDelegateBridge bridge = newDelegateBridge(russians);

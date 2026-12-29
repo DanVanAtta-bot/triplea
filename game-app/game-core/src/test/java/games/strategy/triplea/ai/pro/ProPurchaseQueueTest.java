@@ -7,7 +7,6 @@ import static games.strategy.triplea.delegate.GameDataTestUtil.british;
 import static games.strategy.triplea.delegate.GameDataTestUtil.germans;
 import static games.strategy.triplea.delegate.GameDataTestUtil.infantry;
 import static games.strategy.triplea.delegate.GameDataTestUtil.removeFrom;
-import static games.strategy.triplea.delegate.GameDataTestUtil.russians;
 import static games.strategy.triplea.delegate.GameDataTestUtil.territory;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -15,6 +14,7 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOptionMap;
 import games.strategy.triplea.xml.TestMapGameData;
@@ -28,7 +28,6 @@ import org.junit.jupiter.api.Test;
 class ProPurchaseQueueTest {
   private final GameData ww2v3 = TestMapGameData.WW2V3_1941.getGameData();
   private final GamePlayer germans = germans(ww2v3);
-  private final GamePlayer russians = russians(ww2v3);
 
   @BeforeEach
   void clearTheBoard() {
@@ -59,7 +58,7 @@ class ProPurchaseQueueTest {
   }
 
   /// The infantry in Poland covers one of the two armour in Germany, and two of the infantry
-  /// bought the other and one armour more. The third is free to become a fighter or artillery.
+  /// bought the other and one armour more. After that only bought armour leaves room behind.
   @Test
   void anUpgradeToAFastLandUnitNeedsASlowUnitOfTheWaveToCoverIt() {
     addTo(territory("Poland", ww2v3), infantry(ww2v3).create(1, germans));
@@ -67,14 +66,33 @@ class ProPurchaseQueueTest {
     final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
     final List<Unit> bought = new ArrayList<>(infantry(ww2v3).create(3, germans));
 
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("armour"))).isTrue();
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("fighter"))).isTrue();
+    assertThat(queue.coversFastUnitInsteadOf(bought, option("infantry"))).isTrue();
     bought.removeFirst();
     bought.addAll(armour(ww2v3).create(1, germans));
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("armour"))).isFalse();
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("fighter"))).isFalse();
-    assertThat(queue.allowsUpgrade(bought, option("infantry"), option("artillery"))).isTrue();
-    assertThat(queue.allowsUpgrade(bought, option("armour"), option("fighter"))).isTrue();
+    assertThat(queue.coversFastUnitInsteadOf(bought, option("infantry"))).isFalse();
+    assertThat(queue.coversFastUnitInsteadOf(bought, option("armour"))).isTrue();
+  }
+
+  /// Of 8 slow units, 6 infantry and 2 artillery are the most artillery that keeps one per three
+  /// infantry.
+  @Test
+  void aShutCapTakesOneOtherSlowUnitPerThreeInfantryAndNothingElse() {
+    final ProPurchaseQueue queue = queue(germans, "Germany").orElseThrow();
+    final UnitType infantry = infantry(ww2v3);
+    final List<Unit> bought = new ArrayList<>(infantry.create(7, germans));
+    bought.addAll(artillery(ww2v3).create(1, germans));
+
+    assertThat(queue.supportRoom(bought, infantry)).isEqualTo(1);
+    assertThat(queue.fitsShutCap(bought, option("infantry"), option("artillery"), infantry))
+        .isTrue();
+    assertThat(queue.fitsShutCap(bought, option("infantry"), option("armour"), infantry)).isFalse();
+    assertThat(queue.fitsShutCap(bought, option("infantry"), option("fighter"), infantry))
+        .isFalse();
+    bought.removeFirst();
+    bought.addAll(artillery(ww2v3).create(1, germans));
+    assertThat(queue.supportRoom(bought, infantry)).isZero();
+    assertThat(queue.fitsShutCap(bought, option("infantry"), option("artillery"), infantry))
+        .isFalse();
   }
 
   /// From Poland the enemy is one step away, so infantry bought there arrives with the armour.
@@ -84,27 +102,6 @@ class ProPurchaseQueueTest {
 
     assertThat(queue.distance()).isEqualTo(1);
     assertThat(queue.fastRoom(infantry(ww2v3).create(3, germans))).isEqualTo(3);
-  }
-
-  /// Germany owns the Caucasus, next to Russia, so it earns more than Russia does.
-  @Test
-  void aFrontCantBeWonAgainstABiggerStackOfARicherEnemy() {
-    territory("Caucasus", ww2v3).setOwner(germans);
-    addTo(territory("Caucasus", ww2v3), infantry(ww2v3).create(20, germans));
-    addTo(territory("Russia", ww2v3), infantry(ww2v3).create(3, russians));
-
-    assertThat(queue(russians, "Russia").orElseThrow().cantBeWon()).isTrue();
-    assertThat(queue(germans, "Caucasus").orElseThrow().cantBeWon()).isFalse();
-  }
-
-  /// The Russians in East Poland outnumber the Germans in Poland, but Germany earns more.
-  @Test
-  void aFrontCanBeWonAgainstABiggerStackOfAPoorerEnemy() {
-    territory("Caucasus", ww2v3).setOwner(germans);
-    addTo(territory("East Poland", ww2v3), infantry(ww2v3).create(20, russians));
-    addTo(territory("Poland", ww2v3), infantry(ww2v3).create(3, germans));
-
-    assertThat(queue(germans, "Germany").orElseThrow().cantBeWon()).isFalse();
   }
 
   /// No enemy land can be walked to from the United Kingdom.

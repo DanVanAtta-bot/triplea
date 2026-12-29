@@ -5,21 +5,18 @@ import games.strategy.engine.data.GamePlayer;
 import games.strategy.engine.data.GameState;
 import games.strategy.engine.data.Territory;
 import games.strategy.engine.data.Unit;
+import games.strategy.engine.data.UnitType;
 import games.strategy.triplea.ai.pro.data.ProPurchaseOption;
-import games.strategy.triplea.ai.pro.util.ProBattleUtils;
 import games.strategy.triplea.ai.pro.util.ProMatches;
 import games.strategy.triplea.ai.pro.util.ProUtils;
-import games.strategy.triplea.delegate.AbstractEndTurnDelegate;
 import games.strategy.triplea.delegate.Matches;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.triplea.java.collections.CollectionUtils;
 
 /**
@@ -32,19 +29,15 @@ import org.triplea.java.collections.CollectionUtils;
  * @param slowMove the movement of the slowest land unit on sale; faster ones are fast
  * @param slow my slow units of that wave: the cover of its fast units
  * @param fast my fast land units of that wave
- * @param cantBeWon whether the enemy's units of that turn are stronger than ours and their owner
- *     earns more than we do
  */
 record ProPurchaseQueue(
-    int distance,
-    int fastTurns,
-    int slowMove,
-    List<Unit> slow,
-    List<Unit> fast,
-    boolean cantBeWon) {
+    int distance, int fastTurns, int slowMove, List<Unit> slow, List<Unit> fast) {
 
   // Land units walk at most this far to a front, as elsewhere in the purchase.
   private static final int MAX_DISTANCE = 9;
+
+  // The balanced army: one other slow unit per this many of the cheapest hit points.
+  private static final int FODDER_PER_SUPPORT = 3;
 
   /** The queue at {@code factory}'s front; none without fast units on sale or a land front. */
   static Optional<ProPurchaseQueue> find(
@@ -74,15 +67,10 @@ record ProPurchaseQueue(
         continue;
       }
       final int fastTurns = turnsToWalk(distance - 1, fastMove);
-      final List<Unit> wave = arriving(map, player, targets, fastTurns, fastMove, 1);
-      final List<Unit> mine = CollectionUtils.getMatches(wave, Matches.unitIsOwnedBy(player));
-      final List<Unit> enemies = CollectionUtils.getMatches(wave, Matches.enemyUnit(player));
-      final boolean enemyIsStronger =
-          ProBattleUtils.estimateStrengthDifference(
-                  targets.iterator().next(),
-                  enemies,
-                  CollectionUtils.getMatches(wave, Matches.isUnitAllied(player)))
-              > 50;
+      final List<Unit> mine =
+          CollectionUtils.getMatches(
+              arriving(map, player, targets, fastTurns, fastMove, 1),
+              Matches.unitIsOwnedBy(player));
       final Predicate<Unit> isSlow = u -> movement(u) <= slowMove;
       return Optional.of(
           new ProPurchaseQueue(
@@ -90,11 +78,7 @@ record ProPurchaseQueue(
               fastTurns,
               slowMove,
               CollectionUtils.getMatches(mine, isSlow),
-              CollectionUtils.getMatches(mine, isSlow.negate()),
-              enemyIsStronger
-                  && mainOwner(enemies)
-                      .filter(enemy -> income(data, enemy) > income(data, player))
-                      .isPresent()));
+              CollectionUtils.getMatches(mine, isSlow.negate())));
     }
     return Optional.empty();
   }
@@ -117,19 +101,42 @@ record ProPurchaseQueue(
   }
 
   /**
-   * Whether one {@code current} unit of {@code bought} may become an {@code upgrade}: not if that
-   * leaves a fast land unit of the wave without cover, or takes more of it away.
+   * How many more slow land units other than {@code fodder} a shut cap takes at the factory: one
+   * per three {@code fodder} units of {@code bought}, the balanced-army ratio.
    */
-  boolean allowsUpgrade(
+  int supportRoom(final Collection<Unit> bought, final UnitType fodder) {
+    final Predicate<Unit> isFodder = Matches.unitIsOfType(fodder);
+    final Predicate<Unit> isSlowLand = u -> isLandCombatUnit(u) && movement(u) <= slowMove;
+    return CollectionUtils.countMatches(bought, isFodder) / FODDER_PER_SUPPORT
+        - CollectionUtils.countMatches(bought, isSlowLand.and(isFodder.negate()));
+  }
+
+  /** Whether a fast land unit in place of one {@code current} unit of {@code bought} is covered. */
+  boolean coversFastUnitInsteadOf(final Collection<Unit> bought, final ProPurchaseOption current) {
+    return fastRoom(without(bought, current)) >= 1;
+  }
+
+  /**
+   * Whether, with the cap shut, one {@code current} unit of {@code bought} may become an {@code
+   * upgrade}: only a slow land unit that the balanced-army ratio has room for.
+   */
+  boolean fitsShutCap(
       final Collection<Unit> bought,
       final ProPurchaseOption current,
-      final ProPurchaseOption upgrade) {
-    final List<Unit> after = new ArrayList<>(bought);
-    after.removeAll(
+      final ProPurchaseOption upgrade,
+      final UnitType fodder) {
+    final List<Unit> after = without(bought, current);
+    after.addAll(upgrade.createTempUnits());
+    return !upgrade.isAir() && !isFast(upgrade) && supportRoom(after, fodder) >= 0;
+  }
+
+  private static List<Unit> without(
+      final Collection<Unit> bought, final ProPurchaseOption current) {
+    final List<Unit> rest = new ArrayList<>(bought);
+    rest.removeAll(
         CollectionUtils.getNMatches(
             bought, current.getQuantity(), Matches.unitIsOfType(current.getUnitType())));
-    after.addAll(upgrade.createTempUnits());
-    return fastRoom(after) >= Math.min(0, fastRoom(bought));
+    return rest;
   }
 
   /** Whether {@code option} is a land unit faster than the slowest: what needs cover. */
@@ -183,19 +190,5 @@ record ProPurchaseQueue(
 
   private static int movement(final Unit unit) {
     return unit.getUnitAttachment().getMovement(unit.getOwner());
-  }
-
-  /** The owner of most of {@code units}. */
-  private static Optional<GamePlayer> mainOwner(final Collection<Unit> units) {
-    return units.stream()
-        .collect(Collectors.groupingBy(Unit::getOwner, Collectors.counting()))
-        .entrySet()
-        .stream()
-        .max(Map.Entry.comparingByValue())
-        .map(Map.Entry::getKey);
-  }
-
-  private static int income(final GameState data, final GamePlayer owner) {
-    return AbstractEndTurnDelegate.getProduction(data.getMap().getTerritoriesOwnedBy(owner), data);
   }
 }
