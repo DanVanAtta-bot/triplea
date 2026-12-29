@@ -4,11 +4,10 @@ import games.strategy.engine.data.GameData;
 import games.strategy.engine.framework.AutoSaveFileUtils;
 import games.strategy.engine.framework.GameDataFileUtils;
 import games.strategy.engine.framework.GameDataManager;
-import games.strategy.engine.posted.game.pbem.IEmailSender;
-import games.strategy.engine.posted.game.pbf.IForumPoster;
 import games.strategy.triplea.settings.ClientSetting;
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -49,13 +48,7 @@ public class RecentSaves {
     this(RecentSaves::read);
   }
 
-  public enum WayToPlay {
-    LOCAL,
-    FORUM,
-    EMAIL
-  }
-
-  public record Content(String gameName, String mapName, int round, WayToPlay wayToPlay) {}
+  public record Content(String gameName, String mapName, int round) {}
 
   public record SaveFile(Path path, long lastModified, boolean isAutoSave) {}
 
@@ -113,23 +106,33 @@ public class RecentSaves {
     try {
       final GameData data = GameDataManager.loadGameOrThrow(file);
       return Optional.of(
-          new Content(
-              data.getGameName(),
-              data.getMapName(),
-              data.getSequence().getRound(),
-              getWayToPlay(data)));
+          new Content(data.getGameName(), data.getMapName(), data.getSequence().getRound()));
     } catch (final Exception e) {
       log.info("Not offering a saved game that can't be loaded: {}", file, e);
       return Optional.empty();
     }
   }
 
-  private static WayToPlay getWayToPlay(final GameData data) {
-    if (!data.getProperties().get(IForumPoster.NAME, "").isEmpty()) {
-      return WayToPlay.FORUM;
+  /**
+   * Finds the saved game that a text names: by its full path, or by its name in the folder of the
+   * saved games or of the autosaves, with or without the extension.
+   */
+  static Optional<Path> findByPathOrName(final String text) {
+    // Windows copies a path in quotes
+    final String name = text.strip().replaceAll("^\"|\"$", "");
+    final Path folder = ClientSetting.saveGamesFolderPath.getValueOrThrow();
+    try {
+      return Stream.of(name, GameDataFileUtils.addExtension(name))
+          .map(file -> file.startsWith("file:") ? Path.of(URI.create(file)) : Path.of(file))
+          // resolving a full path gives that path
+          .flatMap(
+              file -> Stream.of(folder.resolve(file), folder.resolve("autoSave").resolve(file)))
+          .filter(file -> GameDataFileUtils.isCandidateFileName(file.toString()))
+          .filter(Files::isRegularFile)
+          .findFirst();
+    } catch (final IllegalArgumentException e) {
+      // any other text, which can't be a path
+      return Optional.empty();
     }
-    return data.getProperties().get(IEmailSender.SUBJECT, "").isEmpty()
-        ? WayToPlay.LOCAL
-        : WayToPlay.EMAIL;
   }
 }

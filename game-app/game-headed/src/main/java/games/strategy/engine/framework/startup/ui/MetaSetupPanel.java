@@ -8,6 +8,7 @@ import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.map.file.system.loader.InstalledMapsListing;
 import games.strategy.engine.framework.startup.ui.RecentSaves.RecentSave;
 import games.strategy.engine.framework.startup.ui.panels.main.game.selector.MapThumbnail;
+import games.strategy.engine.framework.ui.Messages;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -16,8 +17,14 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.HierarchyEvent;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -35,11 +42,16 @@ import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.SwingWorker;
+import lombok.extern.slf4j.Slf4j;
+import org.triplea.swing.key.binding.KeyCode;
+import org.triplea.swing.key.binding.SwingKeyBinding;
 
 /**
- * The welcome screen beside the {@link MainMenu}: offers to continue one of the last games. The map
- * of the newest one fills the screen behind them.
+ * The welcome screen beside the {@link MainMenu}: offers to continue one of the last games, or the
+ * one whose path or file name the player pastes. The map of the newest one fills the screen behind
+ * them.
  */
+@Slf4j
 public class MetaSetupPanel extends MenuPanel {
   private static final long serialVersionUID = 3926503672972937677L;
 
@@ -59,12 +71,13 @@ public class MetaSetupPanel extends MenuPanel {
           return new Dimension(0, super.getPreferredSize().height);
         }
       };
-  private final transient Consumer<RecentSave> onContinue;
+  private final transient Consumer<Path> onContinue;
   @Nullable private transient SwingWorker<Void, Entry> search;
   @Nullable private transient BufferedImage backdrop;
 
-  public MetaSetupPanel(final Consumer<RecentSave> onContinue) {
+  public MetaSetupPanel(final Consumer<Path> onContinue) {
     this.onContinue = onContinue;
+    SwingKeyBinding.addKeyBindingWithMetaAndCtrlMasks(this, KeyCode.V, this::openPastedSave);
     add(saves, BorderLayout.SOUTH);
     // a hosted or joined game never gets to see this screen, and needs no list of saves
     addHierarchyListener(
@@ -76,6 +89,30 @@ public class MetaSetupPanel extends MenuPanel {
             search.execute();
           }
         });
+  }
+
+  private void openPastedSave() {
+    readClipboard()
+        .flatMap(RecentSaves::findByPathOrName)
+        .ifPresentOrElse(
+            onContinue,
+            () ->
+                Messages.showWarning(
+                    this, null, I18n.text("startup.MetaSetupPanel.nothingToPaste")));
+  }
+
+  /** The text, or the path of a file copied in a file manager. */
+  private static Optional<String> readClipboard() {
+    final Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+    try {
+      return clipboard.isDataFlavorAvailable(DataFlavor.javaFileListFlavor)
+          ? ((List<?>) clipboard.getData(DataFlavor.javaFileListFlavor))
+              .stream().findFirst().map(Object::toString)
+          : Optional.of((String) clipboard.getData(DataFlavor.stringFlavor));
+    } catch (final UnsupportedFlavorException | IOException | IllegalStateException e) {
+      log.info("Could not read the clipboard", e);
+      return Optional.empty();
+    }
   }
 
   private SwingWorker<Void, Entry> newSearch() {
@@ -123,7 +160,7 @@ public class MetaSetupPanel extends MenuPanel {
         new JLabel("<html><p style='white-space:nowrap'>" + describeState(save) + "</p></html>");
     final JButton button = new JButton(I18n.text("startup.MetaSetupPanel.continue"));
     button.putClientProperty(FlatClientProperties.STYLE_CLASS, "primary");
-    button.addActionListener(e -> onContinue.accept(save));
+    button.addActionListener(e -> onContinue.accept(save.file().path()));
     final Box newest = Box.createVerticalBox();
     newest.setBorder(BorderFactory.createEmptyBorder(0, LaunchScreenStyle.INDENT, 20, 0));
     newest.add(title);
@@ -145,7 +182,7 @@ public class MetaSetupPanel extends MenuPanel {
             newIcon(entry.picture()));
     button.setIconTextGap(12);
     LaunchScreenStyle.styleAsMenuItem(button, 0);
-    button.addActionListener(e -> onContinue.accept(save));
+    button.addActionListener(e -> onContinue.accept(save.file().path()));
     saves.add(button);
   }
 

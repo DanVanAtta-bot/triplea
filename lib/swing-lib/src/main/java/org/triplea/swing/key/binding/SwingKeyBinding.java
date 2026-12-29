@@ -56,14 +56,7 @@ public class SwingKeyBinding {
   public static void addKeyBindingWithMetaAndCtrlMasks(
       final JFrame component, final KeyCode key, final Runnable action) {
 
-    addKeyMapping(
-        (JComponent) component.getContentPane(),
-        KeyCombination.of(key, ButtonDownMask.CTRL),
-        action);
-    addKeyMapping(
-        (JComponent) component.getContentPane(),
-        KeyCombination.of(key, ButtonDownMask.META),
-        action);
+    addKeyBindingWithMetaAndCtrlMasks((JComponent) component.getContentPane(), key, action);
   }
 
   /**
@@ -73,14 +66,14 @@ public class SwingKeyBinding {
   public static void addKeyBindingWithMetaAndCtrlMasks(
       final JDialog component, final KeyCode key, final Runnable action) {
 
-    addKeyMapping(
-        (JComponent) component.getContentPane(),
-        KeyCombination.of(key, ButtonDownMask.CTRL),
-        action);
-    addKeyMapping(
-        (JComponent) component.getContentPane(),
-        KeyCombination.of(key, ButtonDownMask.META),
-        action);
+    addKeyBindingWithMetaAndCtrlMasks((JComponent) component.getContentPane(), key, action);
+  }
+
+  /** Same as above, active only while the component is on the screen. */
+  public static void addKeyBindingWithMetaAndCtrlMasks(
+      final JComponent component, final KeyCode key, final Runnable action) {
+    addKeyMapping(component, KeyCombination.of(key, ButtonDownMask.CTRL), action);
+    addKeyMapping(component, KeyCombination.of(key, ButtonDownMask.META), action);
   }
 
   private static void addKeyMapping(

@@ -2,6 +2,7 @@ package games.strategy.engine.framework.startup.ui.panels.main;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
+import games.strategy.engine.data.properties.GameProperties;
 import games.strategy.engine.framework.I18n;
 import games.strategy.engine.framework.startup.login.ClientLoginValidator;
 import games.strategy.engine.framework.startup.mc.ClientModel;
@@ -14,7 +15,6 @@ import games.strategy.engine.framework.startup.mc.ServerModel;
 import games.strategy.engine.framework.startup.ui.ClientSetupPanel;
 import games.strategy.engine.framework.startup.ui.LocalSetupPanel;
 import games.strategy.engine.framework.startup.ui.MetaSetupPanel;
-import games.strategy.engine.framework.startup.ui.RecentSaves.RecentSave;
 import games.strategy.engine.framework.startup.ui.ServerSetupPanel;
 import games.strategy.engine.framework.startup.ui.SetupPanel;
 import games.strategy.engine.framework.startup.ui.ToolPanel;
@@ -28,6 +28,9 @@ import games.strategy.engine.lobby.client.login.LobbyLogin;
 import games.strategy.engine.lobby.client.login.LoginResult;
 import games.strategy.engine.lobby.client.ui.LobbyModel;
 import games.strategy.engine.lobby.client.ui.LobbyPanel;
+import games.strategy.engine.posted.game.pbem.IEmailSender;
+import games.strategy.engine.posted.game.pbf.IForumPoster;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -82,13 +85,17 @@ public class HeadedServerSetupModel {
         leftGame != null && lobby != null ? lobby : new MetaSetupPanel(this::continueGame), null);
   }
 
-  private void continueGame(final RecentSave save) {
-    if (MainFrame.openSaveFile(save.file().path())) {
-      switch (save.content().wayToPlay()) {
-        case FORUM -> showPbf();
-        case EMAIL -> showPbem();
-        case LOCAL -> showLocal();
-      }
+  private void continueGame(final Path save) {
+    if (!MainFrame.openSaveFile(save)) {
+      return;
+    }
+    final GameProperties properties = gameSelectorModel.getGameData().getProperties();
+    if (!properties.get(IForumPoster.NAME, "").isEmpty()) {
+      showPbf();
+    } else if (!properties.get(IEmailSender.SUBJECT, "").isEmpty()) {
+      showPbem();
+    } else {
+      showLocal();
     }
   }
 
