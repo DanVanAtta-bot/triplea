@@ -2245,10 +2245,11 @@ class ProNonCombatMoveAi {
     return boarded;
   }
 
-  /** Lands planes on the carriers of an ally's fleet that the enemy would gain from without them. */
+  /**
+   * Lands planes on the carriers of an ally's fleet that the enemy would gain from without them.
+   */
   private void boardAlliedCarriers(final Set<Unit> idleUnits, final Set<Unit> planesAboard) {
-    for (final ProTerritory zone :
-        territoryManager.getDefendOptions().getTerritoryMap().values()) {
+    for (final ProTerritory zone : territoryManager.getDefendOptions().getTerritoryMap().values()) {
       if (zone.getTerritory().isWater()
           && !zone.getMaxEnemyUnits().isEmpty()
           && zone.getCantMoveUnits().stream()
@@ -2332,8 +2333,7 @@ class ProNonCombatMoveAi {
             zone -> {
               final Collection<Unit> defenders = zone.getAllDefenders();
               defenders.addAll(
-                  CollectionUtils.getMatches(
-                      fleet.getTempUnits(), zone.getMaxUnits()::contains));
+                  CollectionUtils.getMatches(fleet.getTempUnits(), zone.getMaxUnits()::contains));
               return findEnemyGain(zone, defenders) <= 0;
             });
   }
